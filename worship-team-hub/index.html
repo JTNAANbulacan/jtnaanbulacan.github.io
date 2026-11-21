@@ -628,6 +628,7 @@ function applyHubPermissionUI(){
  const songList=$('songlist');if(songList)songList.classList.toggle('hidden',!allowed('hub_setlist'));
  const songHeading=songList?.previousElementSibling;if(songHeading)songHeading.textContent=allowed('hub_setlist')?'Songs in this set':'Song Library';
  ['newlist','prev','next'].forEach(id=>hubSetFeatureVisible(id,'hub_setlist'));
+ ['zm','zp','fm','mkd','mku','resetKey'].forEach(id=>hubSetFeatureVisible(id,'hub_settings_customization'));
  ['libsong'].forEach(id=>hubSetFeatureVisible(id,'hub_song_library'));
  ['newsong','addLibrarySong','workspaceNewSong'].forEach(id=>hubSetFeatureVisible(id,'hub_add_song'));
  ['tunerOpen'].forEach(id=>hubSetFeatureVisible(id,'hub_instrument_tuner'));
