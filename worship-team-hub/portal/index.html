@@ -135,7 +135,7 @@ async function loadMaintenanceAdmin(){const box=$('maintenanceAdminSection');if(
 async function saveMaintenanceAdmin(enabled){if(!isSuperAdmin())return;const notice=$('maintenanceAdminNotice').value.trim()||'The JTNAAN Worship Team Hub is temporarily under maintenance. Please check back soon.';const {error}=await db.from('worship_app_settings').update({enabled,notice,updated_by:user.id,updated_at:new Date().toISOString()}).eq('id','maintenance');if(error){$('maintenanceAdminStatus').textContent='Could not update Maintenance Mode: '+error.message;return}maintenanceAdminState={enabled,notice};$('maintenanceAdminStatus').textContent='Status: '+(enabled?'ON — members are blocked from the Hub':'OFF — Hub is available');$('maintenanceAdminToggle').textContent=enabled?'Turn OFF':'Turn ON'};
 const userPermissions=()=>Array.isArray(user?.app_metadata?.permissions)?user.app_metadata.permissions:[];
 const hasPermission=key=>isSuperAdmin()||userPermissions().includes(key);
-const canHub=()=>isSuperAdmin()||['hub_live_session','hub_song_library','hub_add_song','hub_lyrics_display','hub_setlist','hub_chords_view'].some(hasPermission);
+const canHub=()=>isSuperAdmin()||['hub_live_session','hub_song_library','hub_add_song','hub_lyrics_display','hub_setlist','hub_chords_view','hub_instrument_tuner','hub_countdown_timer','hub_background_layout','hub_settings_customization'].some(hasPermission);
 const canPresenter=()=>hasPermission('presenter_song_presentation');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function setAuthMessage(s){$('authMessage').textContent=s||''}
