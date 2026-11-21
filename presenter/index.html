@@ -564,7 +564,7 @@ function applyPresenterPermissionUI(){
  $('uploadServiceFlowMedia').classList.toggle('hide',!canAny('presenter_service_flow','presenter_upload_service_media'));$('removeServiceFlowMedia').classList.toggle('hide',!canAny('presenter_service_flow','presenter_remove_service_media'));$('uploadServiceFlowFile').classList.toggle('hide',!canAny('presenter_service_flow','presenter_upload_service_documents'));
 
  $('startCountdown').hidden=!canAny('presenter_countdown','presenter_start_countdown');$('stopCountdown').hidden=!canAny('presenter_countdown','presenter_stop_countdown');$('startCountdown').disabled=!canAny('presenter_countdown','presenter_start_countdown');$('stopCountdown').disabled=!canAny('presenter_countdown','presenter_stop_countdown');$('countTitle').closest('label').classList.toggle('hide',!canAny('presenter_countdown','presenter_set_countdown_title'));$('countDuration').closest('label').classList.toggle('hide',!canAny('presenter_countdown','presenter_set_countdown_duration'));
- if(!canManage('presenter_stage_display'))['layoutSettings','resetTextSizes','blank2','unblank','openDisplay2','openVocalist','openInstrumentalist'].forEach(id=>{const el=$(id);if(el)el.classList.add('hide')});
+ if(!canAny('presenter_stage_display','presenter_adjust_lyrics_size','presenter_adjust_scripture_size','presenter_adjust_title_size','presenter_adjust_countdown_size','presenter_adjust_flow_size','presenter_reset_text_sizes','presenter_blank_screen','presenter_restore_screen','presenter_open_audience_display','presenter_open_vocalist_display','presenter_open_instrumentalist_display','presenter_adjust_chord_key','presenter_reset_chord_key'))['layoutSettings'].forEach(id=>{const el=$(id);if(el)el.classList.add('hide')});
  if(!allow('presenter_presentation_controls'))['startLive','endLive','previous','next','blank','blank2','unblank','copySessionCode'].forEach(id=>{const el=$(id);if(el)el.disabled=true});
 }
 
@@ -912,7 +912,7 @@ function renderPresenterTranspose(){
  presenterPadSetSongKey();
 }
 async function presenterSetTranspose(delta){
- if(!canAny('presenter_stage_display','presenter_adjust_chord_key'))return setStatus('Your account does not have Stage & Display permission.');
+ if(!canAny('presenter_stage_display','presenter_adjust_chord_key','presenter_reset_chord_key'))return setStatus('Your account does not have Chord Key permission.');
  if(!ctl()||!hasPermission('presenter_presentation_controls'))return setStatus('Only the live session controller can change the shared chord key.');
  const next=Math.max(-11,Math.min(11,(Number(live.transpose)||0)+delta));
  const {error}=await db.from('worship_live_sessions').update({transpose:next,updated_by:user.id,updated_at:new Date().toISOString()}).eq('id',live.id);
