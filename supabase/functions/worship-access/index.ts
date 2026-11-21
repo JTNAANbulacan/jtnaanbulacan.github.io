@@ -81,7 +81,7 @@ Deno.serve(async req => {
       if (authTargetError || !authTarget.user) return reply({ error: "Could not locate the member authentication account." }, 404);
       const previousMeta = authTarget.user.app_metadata || {};
       const { error: authUpdateError } = await admin.auth.admin.updateUserById(targetId, {
-        app_metadata: { ...previousMeta, permissions }
+        app_metadata: { ...previousMeta, permissions, permission_schema_version: 2 }
       });
       if (authUpdateError) return reply({ error: "Could not update authentication permissions: " + authUpdateError.message }, 400);
       const { error: accountUpdateError } = await admin.from("worship_accounts")
