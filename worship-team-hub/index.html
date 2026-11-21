@@ -1186,7 +1186,7 @@ $('presVignette').onchange=e=>wxSavePresentationState({...wxPresentationState(),
 $('presParticles').onchange=e=>wxSavePresentationState({...wxPresentationState(),particles:e.target.checked},'Could not update particles');
 
 
-if(WX_MONITOR){document.body.classList.add('wx-monitor');document.title=' ';const enterMonitorFullscreen=()=>{if(!document.fullscreenElement&&document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{});};document.addEventListener('click',enterMonitorFullscreen,{once:true});}
+if(WX_MONITOR){document.body.classList.add('wx-monitor');document.title=' ';const toggleMonitorFullscreen=async event=>{if(event){event.preventDefault();event.stopPropagation()}try{if(document.fullscreenElement){await document.exitFullscreen()}else if(document.documentElement.requestFullscreen){await document.documentElement.requestFullscreen()}}catch(e){console.warn('Monitor full-screen toggle unavailable:',e)}};document.addEventListener('dblclick',toggleMonitorFullscreen);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.fullscreenElement){e.preventDefault();document.exitFullscreen().catch(()=>{})}})}
 
 /* ===== App logo (Super Admin only; stored in Supabase so every device updates) ===== */
 function wxLogo(){const u=localStorage.getItem('wx_logo')||'',L=$('logo');if(!L)return;const ok=/^data:image\/(png|jpeg|webp);base64,/.test(u);L.innerHTML=ok?'<img alt="App logo" src="'+u+'">':'♫';L.classList.toggle('edit',isSuperAdmin());L.title=isSuperAdmin()?'Change app logo':'';if(ok){let i=document.querySelector('link[rel=icon]');if(!i){i=document.createElement('link');i.rel='icon';document.head.appendChild(i)}i.href=u}}
