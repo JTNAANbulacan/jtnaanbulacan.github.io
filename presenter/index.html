@@ -450,7 +450,7 @@ body{height:100vh;height:100dvh;display:flex;flex-direction:column}
 @media(min-width:1051px){.layout{position:relative!important;grid-template-rows:minmax(0,1fr) minmax(175px,var(--ws-tools-height,27vh))!important}.layout>.panel:nth-child(4){min-height:175px!important}}
 @media(min-width:621px) and (max-width:1050px){.layout{grid-template-rows:minmax(0,1fr) minmax(0,1fr) minmax(175px,var(--ws-tools-height,26vh))!important}.layout>.panel:nth-child(4){min-height:175px!important}}
 @media(max-width:620px){.layout{position:relative!important}.layout>.panel:nth-child(4){grid-column:1!important;grid-row:4!important;flex:0 0 var(--ws-tools-height,280px)!important;height:var(--ws-tools-height,280px)!important;min-height:140px!important}.layout>.panel:nth-child(4)>.body:not(.hide){display:block!important;flex:1 1 auto!important;min-height:0!important;max-height:none!important;overflow-x:hidden!important;overflow-y:auto!important}.workspace-splitter.horizontal{display:block!important;left:10px!important;right:10px!important;height:20px!important;z-index:50!important;touch-action:none!important;cursor:row-resize!important}.workspace-splitter.horizontal:after{height:4px!important;width:58px!important}}
-</style></head><body>
+.presenter-pad-grid{display:grid;grid-template-columns:minmax(0,1fr) 48px 58px;gap:8px;align-items:stretch}.presenter-pad-keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;align-content:start}.presenter-pad-keys button{padding:12px 3px;background:#241d4d;border:1px solid #5b43c4}.presenter-pad-keys button.on{background:#a78bfa;color:#120b24;border-color:#c4b5fd}.presenter-pad-slider{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;background:#2d2050;border:2px solid #8b5cf6;border-radius:14px;padding:8px 4px;min-width:0}.presenter-pad-slider:first-of-type{border-color:#e0a53b}.presenter-pad-slider input[type=range]{writing-mode:vertical-lr;direction:rtl;height:130px;width:30px;padding:0;margin:0;accent-color:#a78bfa;background:none;border:0}.presenter-pad-slider:first-of-type input{accent-color:#e0a53b}.presenter-pad-slider small{font-size:11px;color:#b9b1d9;font-weight:700;text-align:center}.presenter-pad-slider button{width:100%;padding:6px 0}.presenter-pad-slider button.on{background:#a78bfa;color:#120b24}.presenter-pad-effect{grid-column:1/-1;display:flex;align-items:center;gap:10px;color:#ddd6fe;font-size:12px;font-weight:700}.presenter-pad-effect span{white-space:nowrap}.presenter-pad-effect select{flex:1;min-width:0;background:#171331;border:1px solid #8b5cf6;color:#f5f3ff;border-radius:9px;padding:9px;font:inherit}@media(max-width:520px){.presenter-pad-grid{grid-template-columns:minmax(0,1fr) 44px 50px;gap:6px}.presenter-pad-keys{gap:5px}.presenter-pad-keys button{padding:10px 2px;font-size:12px}.presenter-pad-slider input[type=range]{height:112px}}</style></head><body>
 <header class="top"><button id="brandLogoControl" class="brand brand-logo-control" type="button" disabled title="Church logo"><img id="churchLogoImage" class="brand-logo-image" alt="Church logo" hidden><span id="brandMusicFallback" class="brand-logo-fallback">♫</span><span>JTNAAN <span style="color:#c4b5fd">PRESENTER</span></span></button><input id="churchLogoUpload" class="brand-upload-input" type="file" accept="image/png,image/jpeg,image/webp"><div class="topright"><span id="who" class="status">Connecting…</span><span id="liveBadge" class="badge">OFFLINE</span><span id="sessionCodeDisplay" class="session-code-display" hidden>JOIN CODE <strong id="sessionCodeValue">------</strong><button id="copySessionCode" type="button" title="Copy session code">Copy</button></span><button id="openDisplay">▣ Open Audience Display</button><button id="refreshPresenter" type="button" title="Reload only this Presenter page to load the latest published version">↻ Refresh Presenter</button><button id="fullscreen" title="Toggle full screen">⛶ Full screen</button><button id="layoutSettings" title="Adjust workspace panels">⚙ Layout</button><button id="back">⇄ Switch App</button><button id="signout">Sign out</button></div></header>
 <main class="layout">
 <section class="panel service-panel"><div class="head">SERVICE ORDER <span id="songcount" class="status">—</span></div><div class="body service-body"><div class="manage-row"><label>Service Date<select id="playlistSelect"><option value="">Loading playlists…</option></select></label><button id="addPlaylist" class="icon-add" type="button" title="Add new playlist" aria-label="Add new playlist" disabled>＋</button><button id="deletePlaylist" class="icon-danger" type="button" title="Delete selected playlist" aria-label="Delete selected playlist" disabled>🗑</button></div><div class="manage-row song-manage-row"><label class="selected-song-label">Songs in this playlist<select id="serviceSongs" aria-label="Select a song in this playlist"><option>Loading service order…</option></select></label><button id="removeServiceSong" class="icon-danger" type="button" title="Remove selected song from this playlist" aria-label="Remove selected song from this playlist" disabled>🗑</button></div><input id="songSearch" class="search" type="hidden" aria-label="Search service songs"><div class="service-flow-box" id="serviceFlowBox"><div class="head" style="padding:8px 0;border:0">SERVICE FLOW</div><label>Service Flow item<select id="serviceFlowSelect"><option value="">Choose service item…</option></select></label><div class="toolbar"><button type="button" id="addServiceFlow">＋ Add item</button><button type="button" id="deleteServiceFlow" class="danger">Delete</button></div><label>Slide text<textarea id="serviceFlowBody" rows="3" placeholder="Enter the prayer, scripture, welcome message, or announcement…"></textarea></label><div class="toolbar"><button type="button" id="saveServiceFlow">Save item</button><button type="button" id="showServiceFlow" class="primary">Present item</button></div><hr style="border-color:var(--line);margin:10px 0"><label>Upload Image / Motion Video<input id="serviceFlowMediaFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"></label><div class="toolbar"><button type="button" id="uploadServiceFlowMedia">⇧ Upload media to selected item</button><button type="button" id="removeServiceFlowMedia" class="danger">Remove media</button></div><div class="hint" id="serviceFlowMediaStatus">Add an image or looping video to this Service Flow item. Media will fill the audience screen; slide text is optional.</div><hr style="border-color:var(--line);margin:10px 0"><label>Upload PowerPoint / PDF<input id="serviceFlowFile" type="file" accept=".pdf,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation"></label><label>Number of slides / pages<input id="serviceFlowPages" type="number" min="1" max="500" value="1"></label><div class="toolbar"><button type="button" id="uploadServiceFlowFile">⇧ Upload &amp; add to flow</button></div><div class="hint" id="serviceFlowStatus">Service Flow items and text are saved to this Service Date and shared across devices. Uploaded documents are shared through presentation storage.</div></div><div class="toolbar session-actions"><button id="startLive" class="good">＋ Create Session</button><button id="joinLive" type="button">↗ Join Session</button><button id="endLive" class="danger" disabled>■ End Session</button></div></div><div class="subpanel library-panel"><div class="head library-head">SONG LIBRARY <span id="libraryCount" class="status">Loading…</span></div><div class="library-controls"><input id="librarySearch" placeholder="⌕ Search for a song…" aria-label="Search song library"><button id="manualSongBtn" type="button" hidden>＋ New Song</button><button id="pdfSongImportBtn" type="button" hidden>⇧ Import PDF charts</button><button id="editSongBtn" type="button" disabled hidden>✎ Edit Selected</button><button id="addSong" disabled>＋ Add</button><button id="refresh">↻ Refresh</button></div><div id="libraryResults" class="scroll"><div class="empty">Search the shared song library.</div></div></div></section>
@@ -467,16 +467,22 @@ body{height:100vh;height:100dvh;display:flex;flex-direction:column}
 <hr style="border-color:var(--line);margin:14px 0">
 </div>
 <div class="body hide" id="tool-display"><div class="toolbar"><button id="openDisplay2" class="primary">▣ Open Audience / Projector Display</button><button id="openVocalist">🎤 Open Vocalist View</button><button id="openInstrumentalist">🎸 Open Instrumentalist View</button></div><div class="toolbar"><button id="blank2">Blank screen</button><button id="unblank">Show presentation</button></div><div class="text-size-panel"><div class="head" style="padding:10px 0 4px;border:0">PRESENTATION TEXT SIZE</div><p class="hint">Adjust each text type independently. Live display sizes synchronize to audience, vocalist and instrumentalist views.</p><div class="text-size-grid"><label>Lyrics / audience text <span id="sizeValueLyrics">100%</span><input type="range" min="70" max="160" step="5" value="100" data-text-size="lyrics"></label><label>Scripture / slide body <span id="sizeValueBody">100%</span><input type="range" min="70" max="160" step="5" value="100" data-text-size="body"></label><label>Slide / countdown title <span id="sizeValueTitle">100%</span><input type="range" min="70" max="160" step="5" value="100" data-text-size="title"></label><label>Countdown number <span id="sizeValueCountdown">100%</span><input type="range" min="70" max="160" step="5" value="100" data-text-size="countdown"></label><label>Service flow / section labels <span id="sizeValueFlow">100%</span><input type="range" min="70" max="160" step="5" value="100" data-text-size="serviceFlow"></label></div><div class="toolbar"><button type="button" id="resetTextSizes">↺ Reset text sizes</button></div></div><div class="stage-pad-panel" style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px;background:#0e0a28">
-<div class="head" style="padding:2px 0 8px;border:0">WORSHIP PADS</div>
-<p class="hint">Play a sustained worship pad from this Presenter device. Tap Start Audio once to enable sound.</p>
-<div class="two"><label>Pad sound<select id="presenterPadStyle"><option value="warm">Warm Worship</option><option value="soft">Soft Atmosphere</option><option value="space">Space / Galaxy</option><option value="choir">Heavenly Choir</option></select></label><label>Pad root key<select id="presenterPadKey"><option>C</option><option>C#</option><option>D</option><option>D#</option><option>E</option><option>F</option><option>F#</option><option>G</option><option>G#</option><option>A</option><option>A#</option><option>B</option></select></label></div>
-<div class="toolbar"><button type="button" id="presenterPadStart" class="primary">▶ Start Audio</button><button type="button" id="presenterPadStop">■ Stop Pads</button></div>
-<label>Pad volume <span id="presenterPadVolumeValue">25%</span><input id="presenterPadVolume" type="range" min="0" max="60" value="25"></label>
+<div class="presenter-pad-panel" style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px;background:#0e0a28">
+<div class="head" style="padding:2px 0 8px;border:0">PAD PLAYER</div>
+<div class="presenter-pad-grid">
+ <div class="presenter-pad-keys" id="presenterPadKeys" aria-label="Pad root key"></div>
+ <div class="presenter-pad-slider"><button type="button" id="presenterPadPower" aria-label="Pad power">⏻</button><input id="presenterPadFilter" type="range" min="0" max="100" value="60" aria-label="Filter"><small>Filter</small></div>
+ <div class="presenter-pad-slider"><span></span><input id="presenterPadVolume" type="range" min="0" max="100" value="50" aria-label="Pad volume"><small>Volume <b id="presenterPadVolumeValue">50%</b></small></div>
+ <label class="presenter-pad-effect"><span>Sound effect</span><select id="presenterPadStyle" aria-label="Pad sound effect">
+  <optgroup label="Worship Pads"><option value="0">Warm Worship</option><option value="1">Space Galaxy</option><option value="2">Angel Choir</option><option value="3">Heavenly Shimmer</option><option value="4">Deep Atmosphere</option><option value="5">Dream Echo</option><option value="6">Soft Piano Pad</option></optgroup>
+  <optgroup label="Prayer & Reflection"><option value="7">Quiet Prayer</option><option value="8">Still Waters</option><option value="9">Sacred Strings</option><option value="10">Morning Stillness</option><option value="11">Celestial Prayer</option><option value="12">Deep Peace</option><option value="13">Gentle Rain Prayer</option><option value="14">Candlelight</option></optgroup>
+ </select></label>
+</div><p class="hint" id="presenterPadStatus" aria-live="polite">Choose a key and sound, then tap the power button to play.</p>
 </div>
 <div class="stage-key-panel" style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px;background:#0e0a28">
-<div class="head" style="padding:2px 0 8px;border:0">CHORD KEY TRANSPOSITION</div>
-<p class="hint">Adjust the shared song key for instrumentalists. Changes are saved to the active live session and sync with Worship Hub displays.</p>
-<div class="toolbar" style="align-items:center"><button type="button" id="presenterKeyDown">− Semitone</button><strong id="presenterKeyValue" style="font-size:20px;min-width:56px;text-align:center">Original</strong><button type="button" id="presenterKeyUp">+ Semitone</button><button type="button" id="presenterKeyReset">Reset</button></div>
+<div class="head" style="padding:2px 0 8px;border:0">CHORD KEY</div>
+<p class="hint">The same shared key control used in Worship Hub. Changes transpose the active song for connected instrumentalists.</p>
+<div class="toolbar" style="align-items:center"><button type="button" id="presenterKeyDown" aria-label="Key down">−</button><strong id="presenterKeyValue" style="font-size:20px;min-width:56px;text-align:center">—</strong><button type="button" id="presenterKeyUp" aria-label="Key up">＋</button><button type="button" id="presenterKeyReset">↺ Reset</button></div>
 <p class="hint" id="presenterKeyStatus" aria-live="polite">Start or join a live session to adjust the shared chord key.</p>
 </div><p class="hint audience-reminder">The audience display uses the same live session and two-line slide layout as the Worship Hub monitor. Open it on the projector computer or a second screen.</p><div class="hint" id="displayInfo"></div></div>
 </section>
@@ -770,32 +776,86 @@ $('startCountdown').onclick=()=>{if(!hasPermission('hub_countdown_timer')){setSt
 $('applyPreset').onclick=applyPreset;$('clearBackdrop').onclick=clearBackdrop;$('applyAsset').onclick=()=>applyAsset($('assetSelect').value);$('refreshAssets').onclick=loadAssets;$('uploadAsset').onclick=uploadAsset;$('dedupeAssets').onclick=removeVerifiedDuplicateAssets;$('assetTypeFilter').onchange=renderAssetLibrary;$('dedupeAssets').hidden=!isAdmin();$('assetLibrarySplit').onclick=e=>{const present=e.target.closest('[data-present-asset]');if(present){e.preventDefault();e.stopPropagation();presentAsset(present.dataset.presentAsset);return}const b=e.target.closest('[data-use-asset]');if(b)applyAsset(b.dataset.useAsset)};
 $('openDisplay').onclick=()=>openHubDisplay('monitor');$('openDisplay2').onclick=()=>openHubDisplay('monitor');$('openVocalist').onclick=()=>openHubDisplay('vocalist');$('openInstrumentalist').onclick=()=>openHubDisplay('instrumentalist');
 
-// Presenter Stage & Display: local worship pad audio + shared live chord transposition.
-let presenterPadContext=null,presenterPadNodes=[],presenterPadGain=null;
-function presenterPadStop(){
- if(presenterPadGain&&presenterPadContext){try{presenterPadGain.gain.cancelScheduledValues(presenterPadContext.currentTime);presenterPadGain.gain.setTargetAtTime(0,presenterPadContext.currentTime,.18)}catch(_){}}
- const nodes=presenterPadNodes.splice(0);setTimeout(()=>nodes.forEach(n=>{try{n.stop()}catch(_){}}),700);
- if($('presenterPadStart'))$('presenterPadStart').textContent='▶ Start Audio';
+// Presenter Stage & Display: Worship Hub pad engine and shared chord-key controls.
+const PRESENTER_PAD={
+ KEYS:['C','Db','D','Eb','E','F','F#','G','Ab','A','Bb','B'],
+ ST:[
+ {n:'Warm Worship',t:['sawtooth','sine','triangle'],c:.55,det:5,wet:.22,echo:0,sub:.5},
+ {n:'Space Galaxy',t:['sine','triangle','sawtooth'],c:.42,det:16,wet:.72,echo:.48,sub:.35},
+ {n:'Angel Choir',t:['sine','sine','triangle'],c:.72,det:11,wet:.82,echo:.12,sub:.25},
+ {n:'Heavenly Shimmer',t:['sine','triangle','sine'],c:.9,det:22,wet:.68,echo:.3,sub:.18},
+ {n:'Deep Atmosphere',t:['triangle','sawtooth','sine'],c:.3,det:3,wet:.55,echo:.2,sub:1},
+ {n:'Dream Echo',t:['triangle','sine','sine'],c:.58,det:9,wet:.5,echo:.82,sub:.3},
+ {n:'Soft Piano Pad',t:['triangle','sine','triangle'],c:.95,det:2,wet:.28,echo:0,sub:.12},
+ {n:'Quiet Prayer',t:['sine','sine','triangle'],c:.34,det:2,wet:.94,echo:.12,sub:.45,r:[1,1.25,1.5,.5]},
+ {n:'Still Waters',t:['sine','triangle','sine'],c:.42,det:3,wet:.9,echo:.28,sub:.35,r:[1,1.5,2,.5]},
+ {n:'Sacred Strings',t:['sawtooth','triangle','sine'],c:.62,det:4,wet:.78,echo:.18,sub:.4,r:[1,1.25,1.4983,2]},
+ {n:'Morning Stillness',t:['sine','sine','sine'],c:.5,det:1,wet:.88,echo:.08,sub:.25,r:[1,1.5,2,2.5]},
+ {n:'Celestial Prayer',t:['sine','triangle','sine'],c:.82,det:7,wet:.98,echo:.35,sub:.2,r:[1,1.4983,2,3]},
+ {n:'Deep Peace',t:['triangle','sine','triangle'],c:.24,det:1,wet:.86,echo:.22,sub:.8,r:[1,.5,1.5,2]},
+ {n:'Gentle Rain Prayer',t:['sine','triangle','sine'],c:.3,det:5,wet:.96,echo:.42,sub:.2,r:[1,1.25,1.5,2]},
+ {n:'Candlelight',t:['triangle','sine','triangle'],c:.48,det:2,wet:.76,echo:.1,sub:.5,r:[1,1.4983,2,.5]}
+ ],FL:{'C#':'Db','D#':'Eb','G#':'Ab','A#':'Bb'}
+};
+let presenterPadContext=null,presenterPadState={key:'C',style:0,volume:.5,filter:.6,on:false,node:null};
+function presenterPadDrawKeys(){
+ const root=$('presenterPadKeys');if(!root)return;
+ root.innerHTML=PRESENTER_PAD.KEYS.map(k=>'<button type="button" data-presenter-pad-key="'+k+'" class="'+(presenterPadState.key===k?'on':'')+'">'+k+'</button>').join('');
 }
-async function presenterPadStart(){
+function presenterPadAudio(){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw new Error('Audio is not supported in this browser.');if(!presenterPadContext)presenterPadContext=new AC();return presenterPadContext}
+function presenterPadStop(){
+ const p=presenterPadState.node,a=presenterPadContext;
+ presenterPadState.on=false;
+ if(p&&a){try{p.g.gain.cancelScheduledValues(a.currentTime);p.g.gain.setTargetAtTime(0,a.currentTime,.6)}catch(_){}setTimeout(()=>p.os.forEach(o=>{try{o.stop()}catch(_){}}),3500)}
+ presenterPadState.node=null;
+ if($('presenterPadPower'))$('presenterPadPower').classList.remove('on');
+ if($('presenterPadStatus'))$('presenterPadStatus').textContent='Pads stopped.';
+}
+async function presenterPadPlay(){
  try{
-  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw new Error('Web Audio is not supported in this browser.');
-  if(!presenterPadContext)presenterPadContext=new AC();if(presenterPadContext.state==='suspended')await presenterPadContext.resume();
-  presenterPadStop();const a=presenterPadContext,root=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'].indexOf($('presenterPadKey').value),base=65.406*Math.pow(2,root/12);
-  const style=$('presenterPadStyle').value,ratios=style==='choir'?[1,1.25,1.5,2,2.5]:style==='space'?[1,1.4983,2,2.9966]:style==='soft'?[1,1.5,2]:[1,1.25,1.5,2],types=style==='choir'?['sine','triangle']:['sine','sine','triangle'];
-  const master=a.createGain(),filter=a.createBiquadFilter();filter.type='lowpass';filter.frequency.value=style==='space'?1500:style==='choir'?2200:950;master.gain.value=0;master.connect(filter);filter.connect(a.destination);
-  ratios.forEach((ratio,i)=>{const o=a.createOscillator(),g=a.createGain();o.type=types[i%types.length];o.frequency.value=base*ratio;g.gain.value=1/ratios.length;o.connect(g).connect(master);o.start();presenterPadNodes.push(o,g)});
-  master.gain.setTargetAtTime(Number($('presenterPadVolume').value)/100,a.currentTime,.8);presenterPadGain=master;$('presenterPadStart').textContent='✓ Pads Playing';
- }catch(e){setStatus('Pads could not start: '+e.message)}
+  const a=presenterPadAudio();if(a.state==='suspended')await a.resume();if(a.state!=='running')throw new Error('Tap the pad power button again to enable audio.');
+  presenterPadStop();
+  const i=PRESENTER_PAD.KEYS.indexOf(presenterPadState.key);if(i<0)return;
+  const f=65.41*Math.pow(2,i/12)*2,st=PRESENTER_PAD.ST[presenterPadState.style],g=a.createGain(),fl=a.createBiquadFilter(),wet=a.createGain(),delay=a.createDelay(2),fb=a.createGain(),echo=a.createGain(),conv=a.createConvolver();
+  fl.type='lowpass';g.gain.setValueAtTime(0,a.currentTime);g.gain.linearRampToValueAtTime(presenterPadState.volume*.3,a.currentTime+2.5);
+  const len=Math.floor(a.sampleRate*2.6),imp=a.createBuffer(2,len,a.sampleRate);
+  for(let ch=0;ch<2;ch++){const d=imp.getChannelData(ch);for(let n=0;n<len;n++)d[n]=(Math.random()*2-1)*Math.pow(1-n/len,2.4)}
+  conv.buffer=imp;wet.gain.value=st.wet*.8;delay.delayTime.value=.32;fb.gain.value=.24;echo.gain.value=st.echo*.42;
+  const os=(st.r||[1,1.4983,2,.5]).map((ratio,j)=>{const o=a.createOscillator();o.type=st.t[j%st.t.length];o.frequency.value=f*ratio;o.detune.value=(j-1.5)*st.det;o.connect(fl);o.start();return o});
+  fl.connect(g);g.connect(a.destination);g.connect(conv);conv.connect(wet).connect(a.destination);g.connect(delay);delay.connect(echo).connect(a.destination);delay.connect(fb).connect(delay);
+  presenterPadState.node={os,g,fl,wet,delay,fb,echo,conv};presenterPadState.on=true;presenterPadFilter();
+  $('presenterPadPower').classList.add('on');$('presenterPadStatus').textContent=st.n+' · '+presenterPadState.key+' · Playing';
+ }catch(e){setStatus('Pads could not start: '+e.message);if($('presenterPadStatus'))$('presenterPadStatus').textContent='Audio unavailable: '+e.message}
+}
+function presenterPadFilter(){const p=presenterPadState.node;if(!p)return;const a=presenterPadContext,c=PRESENTER_PAD.ST[presenterPadState.style].c;p.fl.frequency.setTargetAtTime(180+presenterPadState.filter*presenterPadState.filter*6000*c,a.currentTime,.1);p.g.gain.setTargetAtTime(presenterPadState.volume*.3,a.currentTime,.2)}
+function presenterPadToggle(){if(presenterPadState.on)presenterPadStop();else presenterPadPlay()}
+function presenterPadSetSongKey(){
+ const raw=String(selected?.original_key||'').match(/^[A-G](?:#|b)?/i)?.[0];if(!raw)return;
+ const map={Db:'C#',Eb:'D#',Gb:'F#',Ab:'G#',Bb:'A#'},base=map[raw]||raw,chromatic=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],i=chromatic.indexOf(base);
+ if(i<0)return;const n=Number(live?.transpose)||0;presenterPadState.key=PRESENTER_PAD.KEYS[(i+n%12+12)%12];presenterPadDrawKeys();
 }
 function presenterTransposeLabel(n){const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];const raw=String(selected?.original_key||'').match(/^[A-G](?:#|b)?/i)?.[0]||'';if(!raw)return n===0?'Original':(n>0?'+':'')+n+' semitones';const map={Db:'C#',Eb:'D#',Gb:'F#',Ab:'G#',Bb:'A#'},key=map[raw]||raw,idx=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'].indexOf(key);return idx<0?raw:(names[(idx+n%12+12)%12]||raw)}
-function renderPresenterTranspose(){const n=Number(live?.transpose)||0;if($('presenterKeyValue'))$('presenterKeyValue').textContent=presenterTransposeLabel(n)+(n===0?'':' ('+(n>0?'+':'')+n+')');const allowed=!!ctl()&&hasPermission('presenter_presentation_controls');['presenterKeyDown','presenterKeyUp','presenterKeyReset'].forEach(id=>{if($(id))$(id).disabled=!allowed});if($('presenterKeyStatus'))$('presenterKeyStatus').textContent=allowed?'Changes apply to the active live session and connected chord displays.':'Only the live session controller with Presentation Controls can change the shared key.'}
-async function presenterSetTranspose(delta){if(!ctl()||!hasPermission('presenter_presentation_controls'))return setStatus('Only the live session controller can change the shared chord key.');const next=Math.max(-11,Math.min(11,(Number(live.transpose)||0)+delta));const {error}=await db.from('worship_live_sessions').update({transpose:next,updated_by:user.id,updated_at:new Date().toISOString()}).eq('id',live.id);if(error){$('presenterKeyStatus').textContent='Could not save key change: '+error.message;return}live={...live,transpose:next,updated_by:user.id,updated_at:new Date().toISOString()};broadcastLiveState();renderPresenterTranspose()}
-$('presenterPadStart').onclick=presenterPadStart;$('presenterPadStop').onclick=presenterPadStop;
-$('presenterPadVolume').oninput=e=>{const v=Number(e.target.value);$('presenterPadVolumeValue').textContent=v+'%';if(presenterPadGain&&presenterPadContext)presenterPadGain.gain.setTargetAtTime(v/100,presenterPadContext.currentTime,.12)};
-$('presenterPadKey').onchange=()=>{if(presenterPadNodes.length)presenterPadStart()};
-$('presenterPadStyle').onchange=()=>{if(presenterPadNodes.length)presenterPadStart()};
+function renderPresenterTranspose(){
+ const n=Number(live?.transpose)||0;if($('presenterKeyValue'))$('presenterKeyValue').textContent=presenterTransposeLabel(n);
+ const allowed=!!ctl()&&hasPermission('presenter_presentation_controls');
+ ['presenterKeyDown','presenterKeyUp','presenterKeyReset'].forEach(id=>{if($(id))$(id).disabled=!allowed});
+ if($('presenterKeyStatus'))$('presenterKeyStatus').textContent=allowed?'Changes apply to the active live session and connected Worship Hub chord displays.':'Only the live session controller with Presentation Controls can change the shared key.';
+ presenterPadSetSongKey();
+}
+async function presenterSetTranspose(delta){
+ if(!ctl()||!hasPermission('presenter_presentation_controls'))return setStatus('Only the live session controller can change the shared chord key.');
+ const next=Math.max(-11,Math.min(11,(Number(live.transpose)||0)+delta));
+ const {error}=await db.from('worship_live_sessions').update({transpose:next,updated_by:user.id,updated_at:new Date().toISOString()}).eq('id',live.id);
+ if(error){$('presenterKeyStatus').textContent='Could not save key change: '+error.message;return}
+ live={...live,transpose:next,updated_by:user.id,updated_at:new Date().toISOString()};broadcastLiveState();renderPresenterTranspose();
+}
+$('presenterPadKeys').onclick=e=>{const b=e.target.closest('[data-presenter-pad-key]');if(!b)return;presenterPadState.key=b.dataset.presenterPadKey;presenterPadDrawKeys();if(presenterPadState.on)presenterPadPlay()};
+$('presenterPadPower').onclick=presenterPadToggle;
+$('presenterPadFilter').oninput=e=>{presenterPadState.filter=Number(e.target.value)/100;presenterPadFilter()};
+$('presenterPadVolume').oninput=e=>{presenterPadState.volume=Number(e.target.value)/100;$('presenterPadVolumeValue').textContent=Math.round(presenterPadState.volume*100)+'%';presenterPadFilter()};
+$('presenterPadStyle').onchange=e=>{presenterPadState.style=Number(e.target.value);if(presenterPadState.on)presenterPadPlay();else presenterPadDrawKeys()};
 $('presenterKeyDown').onclick=()=>presenterSetTranspose(-1);$('presenterKeyUp').onclick=()=>presenterSetTranspose(1);$('presenterKeyReset').onclick=()=>presenterSetTranspose(-(Number(live?.transpose)||0));
+presenterPadDrawKeys();
 document.querySelectorAll('[data-text-size]').forEach(el=>{el.addEventListener('input',()=>{const out=el.dataset.textSize==='serviceFlow'?'sizeValueFlow':TEXT_SIZE_KEYS[el.dataset.textSize];if(out&&$(out))$(out).textContent=textSizeValue(el.value)+'%'});el.addEventListener('change',()=>saveTextSize(el.dataset.textSize,el.value))});
 $('resetTextSizes').onclick=async()=>{for(const key of Object.keys(TEXT_SIZE_DEFAULTS))await saveTextSize(key,100);await saveTextSize('serviceFlow',100);syncTextSizeControls();setStatus('Presentation text sizes reset to 100%.')};
 $('fullscreen').onclick=async()=>{try{if(!document.fullscreenElement){await document.documentElement.requestFullscreen()}else{await document.exitFullscreen()}}catch(e){setStatus('Full screen is not available in this browser. Press F11 to use browser full screen.')}};document.addEventListener('fullscreenchange',()=>{$('fullscreen').textContent=document.fullscreenElement?'⛶ Exit full screen':'⛶ Full screen'});$('back').onclick=()=>{if(PORTAL_EMBED){window.parent.postMessage({type:'jtnaan:home'},location.origin);return}location.href='../worship-team-hub/'};$('signout').onclick=async()=>{await db.auth.signOut();if(PORTAL_EMBED){window.parent.postMessage({type:'jtnaan:signed-out'},location.origin);return}location.href='../worship-team-hub/'};
