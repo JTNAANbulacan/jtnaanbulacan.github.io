@@ -141,7 +141,10 @@ Deno.serve(async req => {
         });
         if (authUpdateError) return reply({ error: "Could not reset permissions for a registered account: " + authUpdateError.message }, 500);
         const { error: rowError } = await admin.from("worship_accounts").update({ sections: [] }).eq("user_id", member.user_id);
-        if (rowError) return reply({ error: "Authentication permissions were reset, but account permissions could not be synchronized: " + rowError.message }, 500);
+        if (rowError) {
+          await admin.auth.admin.updateUserById(member.user_id, { app_metadata: meta });
+          return reply({ error: "Could not synchronize account permissions; the previous authentication permissions were restored: " + rowError.message }, 500);
+        }
         reset++;
       }
       return reply({ ok: true, reset, schemaVersion: 2 });
