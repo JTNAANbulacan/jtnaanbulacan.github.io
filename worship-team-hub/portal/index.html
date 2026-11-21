@@ -120,7 +120,7 @@ import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.1';
 const db=createClient('https://uykbhdbtyghdnfhgpctv.supabase.co','sb_publishable_caMA2wvJb-jUh36Loqz8XQ_2h-oUYFk');
 const $=id=>document.getElementById(id);
 const PERMISSIONS=[
- {group:'Worship Hub',items:[['hub_live_session','Live Session'],['hub_song_library','Song Library'],['hub_add_song','Add Song'],['hub_lyrics_display','Lyrics Display'],['hub_setlist','Setlist'],['hub_chords_view','Chords View'],['hub_instrument_tuner','Instrument Tuner'],['hub_countdown_timer','Countdown Timer'],['hub_background_layout','Background & Layout'],['hub_settings_customization','Settings & Customization']]},
+ {group:'Worship Hub',items:[['hub_live_session','Live Session'],['hub_song_library','Song Library'],['hub_add_song','Add New Song'],['hub_lyrics_display','Lyrics Display'],['hub_setlist','Setlist'],['hub_chords_view','Chords View'],['hub_instrument_tuner','Instrument Tuner'],['hub_countdown_timer','Countdown Timer'],['hub_background_layout','Background & Layout'],['hub_settings_customization','Settings & Customization']]},
  {group:'Presenter',items:[['presenter_song_presentation','Song Presentation'],['presenter_presentation_controls','Presentation Controls'],['presenter_background_layout','Background & Layout'],['presenter_settings_customization','Settings & Customization']]}
 ];
 const ALL_PERMISSIONS=PERMISSIONS.flatMap(g=>g.items.map(x=>x[0]));
