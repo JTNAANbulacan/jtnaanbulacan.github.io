@@ -1092,7 +1092,7 @@ function wxMonitorRender(){
    requestAnimationFrame(fitCustomSlide);
    return;
   }
-  let size=Math.min(88,Math.max(24,Math.min(window.innerWidth*.075,window.innerHeight*.22)));
+  const lyricScale=Math.max(.7,Math.min(1.6,(Number(st.text_sizes?.lyrics)||100)/100));let size=Math.min(88,Math.max(24,Math.min(window.innerWidth*.075,window.innerHeight*.22)))*lyricScale;
   root.style.fontSize=size+'px';
   requestAnimationFrame(()=>{while(size>24&&[...root.children].some(el=>el.scrollWidth>root.clientWidth-8||el.scrollHeight>root.clientHeight-20)){size-=2;root.style.fontSize=size+'px'}});
 }
