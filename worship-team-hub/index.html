@@ -1035,7 +1035,7 @@ function wxDisplayRender(){
  if(!st.blank&&st.custom_slide?.type==='scripture'){
   const fit=()=>{let low=22,high=120,best=low;for(let i=0;i<16;i++){const mid=(low+high)/2;root.style.fontSize=mid+'px';if(root.scrollHeight<=root.clientHeight+1&&root.scrollWidth<=root.clientWidth+1){best=mid;low=mid}else high=mid}root.style.fontSize=best+'px'};
   root.style.fontSize='120px';requestAnimationFrame(fit);
- }else if(!st.custom_slide)root.style.fontSize='';
+ }else root.style.fontSize='';
 }
 function wxMonitorRender(){
   if(!WX_MONITOR||!$('lyrics'))return;
