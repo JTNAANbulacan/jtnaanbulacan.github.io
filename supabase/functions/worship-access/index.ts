@@ -14,8 +14,13 @@ const ALLOWED = new Set([
   "hub_live_session", "hub_song_library", "hub_add_song", "hub_lyrics_display", "hub_setlist",
   "hub_chords_view", "hub_instrument_tuner", "hub_countdown_timer",
   "hub_background_layout", "hub_settings_customization",
-  "presenter_song_presentation", "presenter_presentation_controls",
-  "presenter_background_layout", "presenter_settings_customization"
+  "presenter_song_presentation", "presenter_presentation_controls", "presenter_service_order",
+  "presenter_service_flow", "presenter_song_library", "presenter_scripture_text",
+  "presenter_background_media", "presenter_countdown", "presenter_stage_display",
+  "presenter_pad_player", "presenter_metronome", "presenter_branding",
+  "presenter_background_presets", "presenter_scripture_translations",
+  "presenter_document_management", "presenter_background_layout",
+  "presenter_settings_customization"
 ]);
 
 async function requireSuperAdmin(req: Request) {
@@ -39,6 +44,26 @@ Deno.serve(async req => {
     const caller = await requireSuperAdmin(req);
     const body = await req.json();
     const action = String(body.action || "");
+    if (action === "initialize_permissions_v2") {
+      const { data: members, error: membersError } = await admin.from("worship_accounts")
+        .select("user_id,role").neq("role", "super_admin");
+      if (membersError) return reply({ error: "Could not load registered accounts: " + membersError.message }, 500);
+      let reset = 0;
+      for (const member of members || []) {
+        const { data: authTarget, error: authError } = await admin.auth.admin.getUserById(member.user_id);
+        if (authError || !authTarget.user) continue;
+        const meta = authTarget.user.app_metadata || {};
+        if (Number(meta.permission_schema_version || 0) >= 2) continue;
+        const { error: authUpdateError } = await admin.auth.admin.updateUserById(member.user_id, {
+          app_metadata: { ...meta, permissions: [], permission_schema_version: 2 }
+        });
+        if (authUpdateError) return reply({ error: "Could not reset permissions for a registered account: " + authUpdateError.message }, 500);
+        const { error: rowError } = await admin.from("worship_accounts").update({ sections: [] }).eq("user_id", member.user_id);
+        if (rowError) return reply({ error: "Authentication permissions were reset, but account permissions could not be synchronized: " + rowError.message }, 500);
+        reset++;
+      }
+      return reply({ ok: true, reset, schemaVersion: 2 });
+    }
     if (action === "update_permissions") {
       const targetId = String(body.targetUserId || "");
       if (!/^[0-9a-f-]{36}$/i.test(targetId) || targetId === caller.id) return reply({ error: "Choose a valid member account." }, 400);
