@@ -967,7 +967,7 @@ function presenterPadAudio(){const AC=window.AudioContext||window.webkitAudioCon
 function presenterPadStop(){
  const p=presenterPadState.node,a=presenterPadContext;
  presenterPadState.on=false;
- if(p&&a){try{p.g.gain.cancelScheduledValues(a.currentTime);p.g.gain.setTargetAtTime(0,a.currentTime,.6)}catch(_){}setTimeout(()=>p.os.forEach(o=>{try{o.stop()}catch(_){}}),3500)}
+ if(p&&a){try{p.g.gain.cancelScheduledValues(a.currentTime);p.g.gain.setTargetAtTime(0,a.currentTime,.6)}catch(_){}setTimeout(()=>{p.os.forEach(o=>{try{o.stop()}catch(_){}});try{p.chorusLfo?.stop()}catch(_){}},3500)}
  presenterPadState.node=null;
  if($('presenterPadPower'))$('presenterPadPower').classList.remove('on');
  if($('presenterPadStatus'))$('presenterPadStatus').textContent='Pads stopped.';
