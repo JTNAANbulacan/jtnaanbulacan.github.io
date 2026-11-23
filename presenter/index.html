@@ -747,7 +747,7 @@ async function addPlaylist(){
  ],'Create Service Date');if(!values)return;const name=values.name;
  if(playlists.some(p=>String(p.name||'').trim().toLowerCase()===name.toLowerCase()))return alert('A playlist with that name already exists.');
  $('addPlaylist').disabled=true;
- try{const {data,error}=await db.from('worship_playlists').insert({name,description:values.description||null,event_date:values.event_date||null}).select('*').single();if(error)throw error;playlists.unshift(data);selected=null;sections=[];sectionIndex=0;slideIndex=0;render();$('playlistSelect').value=data.id;render();setStatus('Service Date "'+name+'" created. Add songs from the Song Library below.')}
+ try{const {data,error}=await db.from('worship_playlists').insert({name,description:values.description||null,event_date:values.event_date||null,created_by:user.id}).select('*').single();if(error)throw error;playlists.unshift(data);selected=null;sections=[];sectionIndex=0;slideIndex=0;render();$('playlistSelect').value=data.id;render();setStatus('Service Date "'+name+'" created. Add songs from the Song Library below.')}
  catch(e){setStatus('Could not create Service Date: '+(e.message||e))}
  finally{$('addPlaylist').disabled=!canAny('presenter_service_order','presenter_add_service_date')}
 }
