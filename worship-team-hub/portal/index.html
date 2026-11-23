@@ -196,10 +196,13 @@ async function initializeTabLifecycle(userId){
  const markerKey=tabLifecycleKey(userId),tokenKey=tabTokenKey(userId);
  let token=sessionStorage.getItem(tokenKey),marker=null;
  try{marker=JSON.parse(localStorage.getItem(markerKey)||'null')}catch(_){}
- if(marker?.token&&marker.token!==token){
+ const navigationType=performance.getEntriesByType('navigation')[0]?.type||'navigate';
+ // A matching sessionStorage token is only treated as a refresh when the browser
+ // explicitly reports a reload. Restored/reopened tabs must require a new sign-in.
+ if(marker?.token&&!(marker.token===token&&navigationType==='reload')){
   localStorage.removeItem(markerKey);
   try{await endHostedSessionsForUser(userId)}catch(error){console.error('Could not end host sessions after tab closure:',error)}
-  await db.auth.signOut();
+  await db.auth.signOut({scope:'local'});
   return false;
  }
  if(!token){token=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(36).slice(2));sessionStorage.setItem(tokenKey,token)}
@@ -214,7 +217,7 @@ async function initializeTabLifecycle(userId){
  window.__jtnaanLifecycleReady=true;
  return true;
 }
-async function signOut(){if(!confirm('Are you sure you want to sign out of JTNAAN Worship Team Hub?'))return;window.__jtnaanIntentionalSignOut=true;try{if(user?.id)await endHostedSessionsForUser(user.id)}catch(error){console.error('Could not end host sessions during sign out:',error)}if(user?.id){localStorage.removeItem(tabLifecycleKey(user.id));sessionStorage.removeItem(tabTokenKey(user.id))}await db.auth.signOut();showAuth('You have been signed out.')}
+async function signOut(){if(!confirm('Are you sure you want to sign out of JTNAAN Worship Team Hub?'))return;window.__jtnaanIntentionalSignOut=true;try{if(user?.id)await endHostedSessionsForUser(user.id)}catch(error){console.error('Could not end host sessions during sign out:',error)}if(user?.id){localStorage.removeItem(tabLifecycleKey(user.id));sessionStorage.removeItem(tabTokenKey(user.id))}await db.auth.signOut({scope:'local'});showAuth('You have been signed out.')}
 function prefsKey(){return 'jtnaan_portal_prefs_'+(user?.id||'guest')}
 function readPrefs(){try{const v=JSON.parse(localStorage.getItem(prefsKey())||'{}');return v&&typeof v==='object'?v:{}}catch(_){return {}}}
 function applyPrefs(p){settings=p;document.body.classList.toggle('light',p.theme==='light');document.documentElement.style.setProperty('--font',FONTS[p.font]||FONTS.system);document.documentElement.style.setProperty('--scale',String(Number(p.scale)||1));document.body.classList.toggle('compact',!!p.compact);document.body.classList.toggle('no-motion',p.motion===false);$('themeSetting').value=p.theme||'dark';$('fontSetting').value=p.font||'system';$('fontSizeSetting').value=String(p.scale||1);$('fontSizeValue').textContent=Math.round((Number(p.scale)||1)*100)+'%';$('notificationsSetting').checked=!!p.notifications;$('autoSaveSetting').checked=p.autoSave!==false;$('motionSetting').checked=p.motion!==false;$('compactSetting').checked=!!p.compact;$('fontPreview').style.fontFamily=FONTS[p.font]||FONTS.system}
