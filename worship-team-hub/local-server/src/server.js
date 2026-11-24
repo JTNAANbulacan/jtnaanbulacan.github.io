@@ -38,6 +38,8 @@ CREATE INDEX IF NOT EXISTS sessions_account_id_idx ON sessions(account_id);
 CREATE INDEX IF NOT EXISTS sessions_expiry_idx ON sessions(expires_at);
 \`);
 
+const permissionAllowlist = new Set(JSON.parse(fs.readFileSync(path.join(__dirname, "permissions.json"), "utf8")));
+
 const app = express();
 app.disable("x-powered-by");
 app.use(helmet({ crossOriginResourcePolicy: { policy: "same-site" } }));
@@ -154,7 +156,7 @@ app.patch("/api/admin/accounts/:id", requireAuth, requireAdmin, (req, res) => {
   const status = req.body?.status === undefined ? target.status : req.body.status;
   const permissions = req.body?.permissions === undefined ? JSON.parse(target.permissions_json) : req.body.permissions;
   if (!["active", "disabled"].includes(status)) return res.status(400).json({ error: "Invalid account status." });
-  if (!Array.isArray(permissions) || permissions.length > 200 || permissions.some(p => typeof p !== "string" || p.length > 100)) return res.status(400).json({ error: "Invalid permissions list." });
+  if (!Array.isArray(permissions) || permissions.length > 200 || permissions.some(p => typeof p !== "string" || p.length > 100 || !permissionAllowlist.has(p))) return res.status(400).json({ error: "Invalid permissions list." });
   db.prepare("UPDATE accounts SET nickname=?,status=?,permissions_json=? WHERE id=?").run(nickname, status, JSON.stringify([...new Set(permissions)]), target.id);
   if (status === "disabled") db.prepare("DELETE FROM sessions WHERE account_id=?").run(target.id);
   res.json({ account: publicAccount(db.prepare("SELECT * FROM accounts WHERE id=?").get(target.id)) });
