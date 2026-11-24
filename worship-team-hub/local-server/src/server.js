@@ -98,7 +98,7 @@ app.post("/api/auth/register", registerLimiter, async (req, res) => {
   const username = String(req.body?.username || "").trim();
   const password = String(req.body?.password || "");
   const nickname = String(req.body?.nickname || "").trim().slice(0, 60);
-  if (!/^[A-Za-z0-9_.-]{3,32}$/.test(username)) return res.status(400).json({ error: "Username must be 3–32 characters: letters, numbers, dot, underscore or hyphen." });
+  if (!/^[A-Za-z0-9_@.-]{3,32}$/.test(username)) return res.status(400).json({ error: "Username must be 3–32 characters: letters, numbers, dot, underscore or hyphen." });
   if (password.length < 8 || password.length > 128) return res.status(400).json({ error: "Password must be 8–128 characters." });
   const normalized = username.toLowerCase();
   if (db.prepare("SELECT 1 FROM accounts WHERE username_normalized=?").get(normalized)) return res.status(409).json({ error: "That username is already registered." });
