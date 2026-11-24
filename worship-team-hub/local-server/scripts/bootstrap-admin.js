@@ -15,7 +15,7 @@ if (count) { console.error("A Super Admin already exists. Bootstrap is disabled.
 const rl = readline.createInterface({ input, output });
 try {
   const username = (await rl.question("Initial Super Admin username: ")).trim();
-  if (!/^[A-Za-z0-9_.-]{3,32}$/.test(username)) throw new Error("Invalid username format.");
+  if (!/^[A-Za-z0-9_@.-]{3,32}$/.test(username)) throw new Error("Invalid username format.");
   const nickname = (await rl.question("Display nickname [Admin]: ")).trim() || "Admin";
   const password = await rl.question("Set a strong initial password (min 12 characters): ");
   if (password.length < 12 || password.length > 128) throw new Error("Password must be 12–128 characters.");
