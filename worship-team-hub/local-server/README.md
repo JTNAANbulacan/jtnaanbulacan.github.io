@@ -1,4 +1,4 @@
-# JTNAAN Worship Team Hub — Independent Account Service (development)
+# JTNAAN Worship Team Hub — Free Local Account Service (development)
 
 This is the first isolated migration component. It does not import Supabase SDKs or call Supabase. It is not connected to the live portal yet.
 
@@ -50,3 +50,8 @@ The service is not yet wired into portal/index.html, Worship Hub, or Presenter. 
 ## Before production
 
 This is a development foundation, not a production release. Required next work includes automated tests, account import tooling, permission allowlist parity with the existing 94 unique permission identifiers, persistent audit records, password reset workflow, WebSocket live-session service, local/remote replication with conflict handling, HTTPS/reverse-proxy deployment, and end-to-end tests. Do not deploy or switch the live portal until a complete verified database and media backup exists and the full feature set passes acceptance tests.
+
+
+## Windows church-laptop setup
+
+For the free local-network deployment using a Windows 10/11 laptop, follow [`WINDOWS-LOCAL-SETUP.md`](./WINDOWS-LOCAL-SETUP.md). PowerShell helpers are in `windows/` for installation, startup, local-subnet firewall access, and SQLite backups. The server binds to the LAN interface only for trusted local-network use; do not expose it directly to the public internet.
