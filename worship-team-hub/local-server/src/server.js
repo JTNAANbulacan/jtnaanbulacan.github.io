@@ -166,6 +166,6 @@ app.use((err, _req, res, _next) => {
   console.error("Request failed:", err?.message || "unknown error");
   res.status(500).json({ error: "An internal error occurred." });
 });
-const host = process.env.HOST || "127.0.0.1";
+const host = process.env.HOST || "0.0.0.0";
 const port = Number(process.env.PORT || 8787);
 app.listen(port, host, () => console.log("JTNAAN local auth listening on http://" + host + ":" + port));
