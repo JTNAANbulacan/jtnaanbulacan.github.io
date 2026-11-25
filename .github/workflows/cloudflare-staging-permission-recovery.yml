@@ -1,0 +1,29 @@
+name: Restore staging account permissions from source
+on:
+  push:
+    branches:
+      - cloudflare-migration-prep
+    paths:
+      - ".github/workflows/cloudflare-staging-permission-recovery.yml"
+permissions:
+  contents: read
+jobs:
+  restore-permissions:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cloudflare-migration-prep
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install PostgreSQL client
+        run: npm install --no-save pg@8
+      - name: Validate recovery script
+        run: node --check cloudflare-migration/scripts/restore-permissions.mjs
+      - name: Restore only member permissions in Cloudflare staging
+        run: node cloudflare-migration/scripts/restore-permissions.mjs

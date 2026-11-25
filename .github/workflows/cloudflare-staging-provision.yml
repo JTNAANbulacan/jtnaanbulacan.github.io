@@ -1,0 +1,112 @@
+name: Provision JTNAAN Cloudflare staging
+
+on:
+  push:
+    branches:
+      - cloudflare-migration-prep
+    paths:
+      - ".github/workflows/cloudflare-staging-provision.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  provision-staging:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cloudflare-migration-prep
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Worker dependencies
+        working-directory: cloudflare-migration/worker
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Verify Cloudflare credentials
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          npx --yes wrangler@4.168.0 whoami
+      - name: Create isolated staging D1 and R2 resources if missing
+        id: resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          D1_NAME="jtnaan-worship-staging"
+          R2_NAME="jtnaan-media-staging"
+          D1_LIST=$(curl -fsS "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN")
+          echo "$D1_LIST" | jq -e '.success == true' >/dev/null
+          D1_ID=$(echo "$D1_LIST" | jq -r --arg n "$D1_NAME" '.result[] | select(.name==$n) | .uuid' | head -n1)
+          if [ -z "$D1_ID" ]; then
+            CREATED=$(curl -fsS -X POST "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$(jq -n --arg name "$D1_NAME" '{name:$name}')")
+            echo "$CREATED" | jq -e '.success == true' >/dev/null
+            D1_ID=$(echo "$CREATED" | jq -r '.result.uuid')
+          fi
+          R2_LIST=$(curl -fsS "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN")
+          echo "$R2_LIST" | jq -e '.success == true' >/dev/null
+          HAS_R2=$(echo "$R2_LIST" | jq -r --arg n "$R2_NAME" '[.result.buckets[]? | select(.name==$n)] | length')
+          if [ "$HAS_R2" = "0" ]; then
+            CREATED=$(curl -fsS -X POST "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$(jq -n --arg name "$R2_NAME" '{name:$name}')")
+            echo "$CREATED" | jq -e '.success == true' >/dev/null
+          fi
+          echo "d1_id=$D1_ID" >> "$GITHUB_OUTPUT"
+          echo "d1_name=$D1_NAME" >> "$GITHUB_OUTPUT"
+          echo "r2_name=$R2_NAME" >> "$GITHUB_OUTPUT"
+      - name: Generate staging-only Wrangler configuration
+        working-directory: cloudflare-migration/worker
+        env:
+          D1_ID: ${{ steps.resources.outputs.d1_id }}
+          D1_NAME: ${{ steps.resources.outputs.d1_name }}
+          R2_NAME: ${{ steps.resources.outputs.r2_name }}
+        run: |
+          cat > wrangler.staging.toml <<EOF
+          name = "jtnaan-cloudflare-api-staging"
+          main = "src/index.ts"
+          compatibility_date = "2026-11-25"
+          workers_dev = true
+          account_id = "$CLOUDFLARE_ACCOUNT_ID"
+
+          [[d1_databases]]
+          binding = "DB"
+          database_name = "$D1_NAME"
+          database_id = "$D1_ID"
+
+          [[r2_buckets]]
+          binding = "R2"
+          bucket_name = "$R2_NAME"
+
+          [vars]
+          ALLOWED_ORIGIN = "https://jtnaanbulacan.github.io"
+          EOF
+      - name: Apply staging schema only
+        working-directory: cloudflare-migration/worker
+        env:
+          D1_NAME: ${{ steps.resources.outputs.d1_name }}
+        run: npx --yes wrangler@4.168.0 d1 execute "$D1_NAME" --remote --file ../d1-schema.sql --config wrangler.staging.toml
+      - name: Deploy isolated staging Worker
+        id: deploy
+        working-directory: cloudflare-migration/worker
+        run: |
+          set -euo pipefail
+          OUTPUT=$(npx --yes wrangler@4.168.0 deploy --config wrangler.staging.toml 2>&1)
+          echo "$OUTPUT"
+          WORKER_URL=$(echo "$OUTPUT" | grep -Eo 'https://[^[:space:]]+workers.dev' | head -n1)
+          test -n "$WORKER_URL"
+          echo "worker_url=$WORKER_URL" >> "$GITHUB_OUTPUT"
+      - name: Set staging-only JWT signing secret
+        working-directory: cloudflare-migration/worker
+        run: |
+          set -euo pipefail
+          printf '%s' "$(openssl rand -hex 32)" | npx --yes wrangler@4.168.0 secret put JWT_SECRET --config wrangler.staging.toml
+      - name: Verify staging Worker health
+        env:
+          WORKER_URL: ${{ steps.deploy.outputs.worker_url }}
+        run: |
+          set -euo pipefail
+          curl -fsS "$WORKER_URL/health"
+          echo
+          echo "Staging D1 and R2 are provisioned. No source data has been imported and no live app has been switched."

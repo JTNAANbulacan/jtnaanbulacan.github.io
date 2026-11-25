@@ -1,6 +1,6 @@
 /* JTNAAN PWA shell cache. Never cache API, auth, user data, or live-session requests. */
 'use strict';
-const CACHE_NAME = 'jtnaan-shell-v1';
+const CACHE_NAME = 'jtnaan-shell-v2';
 const SHELL_URLS = [
   '/worship-team-hub/portal/',
   '/worship-team-hub/install/',

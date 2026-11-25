@@ -1,0 +1,57 @@
+name: Cloudflare migration staging code checks
+
+on:
+  push:
+    branches:
+      - cloudflare-migration-prep
+    paths:
+      - "cloudflare-migration/**"
+      - ".github/workflows/cloudflare-worker-prep.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-staging:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install pinned Worker dependencies
+        working-directory: cloudflare-migration/worker
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Syntax-check browser compatibility adapter
+        run: node --check cloudflare-migration/client/supabase-compat.js
+      - name: Syntax-check and scan all three migrated app entry points
+        run: node cloudflare-migration/scripts/check-apps.mjs
+      - name: Type-check Worker
+        working-directory: cloudflare-migration/worker
+        run: npm run typecheck
+      - name: Validate D1 schema with SQLite
+        run: |
+          python - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          sql = Path("cloudflare-migration/d1-schema.sql").read_text(encoding="utf-8")
+          db = sqlite3.connect(":memory:")
+          db.executescript(sql)
+          tables = {row[0] for row in db.execute("select name from sqlite_master where type='table'")}
+          expected = {
+              "church_records", "auth_users", "auth_refresh_sessions",
+              "worship_accounts", "worship_songs", "worship_playlists",
+              "worship_playlist_songs", "worship_service_flow",
+              "worship_live_sessions", "worship_live_state",
+              "worship_presentation_assets", "worship_app_settings",
+              "worship_auth_settings", "worship_playlist_name_options",
+              "worship_password_reset_audit",
+              "patch_1_1_backup_worship_playlists",
+              "patch_1_1_backup_worship_playlist_songs",
+              "realtime_broadcasts", "realtime_presence", "migration_storage_manifest"
+          }
+          missing = expected - tables
+          assert not missing, f"Missing D1 tables: {sorted(missing)}"
+          assert db.execute("select count(*) from sqlite_master where type='table'").fetchone()[0] >= len(expected)
+          print(f"SQLite schema validation passed: {len(expected)} expected tables created.")
+          PY
