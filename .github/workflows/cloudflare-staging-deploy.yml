@@ -1,0 +1,73 @@
+name: Deploy JTNAAN Cloudflare staging Worker
+
+on:
+  push:
+    branches:
+      - cloudflare-migration-prep
+    paths:
+      - "cloudflare-migration/worker/src/**"
+      - "cloudflare-migration/worker/package.json"
+      - ".github/workflows/cloudflare-staging-deploy.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-staging:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cloudflare-migration-prep
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Worker dependencies
+        working-directory: cloudflare-migration/worker
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Rebuild isolated staging config
+        working-directory: cloudflare-migration/worker
+        run: |
+          set -euo pipefail
+          D1_LIST=$(curl -fsS "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN")
+          echo "$D1_LIST" | jq -e '.success == true' >/dev/null
+          D1_ID=$(echo "$D1_LIST" | jq -r '.result[] | select(.name=="jtnaan-worship-staging") | .uuid' | head -n1)
+          test -n "$D1_ID"
+          cat > wrangler.staging.toml <<EOF
+          name = "jtnaan-cloudflare-api-staging"
+          main = "src/index.ts"
+          compatibility_date = "2026-11-25"
+          workers_dev = true
+          account_id = "$CLOUDFLARE_ACCOUNT_ID"
+
+          [[d1_databases]]
+          binding = "DB"
+          database_name = "jtnaan-worship-staging"
+          database_id = "$D1_ID"
+
+          [[r2_buckets]]
+          binding = "R2"
+          bucket_name = "jtnaan-media-staging"
+
+          [vars]
+          ALLOWED_ORIGIN = "https://jtnaanbulacan.github.io"
+          EOF
+      - name: Deploy updated staging Worker
+        id: deploy
+        working-directory: cloudflare-migration/worker
+        run: |
+          set -euo pipefail
+          OUTPUT=$(npx --yes wrangler@4.168.0 deploy --config wrangler.staging.toml 2>&1)
+          echo "$OUTPUT"
+          WORKER_URL=$(echo "$OUTPUT" | grep -Eo 'https://[^[:space:]]+workers.dev' | head -n1)
+          test -n "$WORKER_URL"
+          echo "worker_url=$WORKER_URL" >> "$GITHUB_OUTPUT"
+      - name: Verify staging Worker health
+        env:
+          WORKER_URL: ${{ steps.deploy.outputs.worker_url }}
+        run: |
+          set -euo pipefail
+          curl -fsS "$WORKER_URL/health"
