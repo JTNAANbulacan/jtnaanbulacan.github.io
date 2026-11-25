@@ -2,7 +2,7 @@ import bcrypt from "bcryptjs";
 import { SignJWT, jwtVerify } from "jose";
 
 interface R2Bucket {
-  put(key:string,value:ReadableStream|ArrayBuffer|ArrayBufferView|string,options?:Record<string,unknown>):Promise<unknown>;
+  put(key:string,value:ReadableStream|null|ArrayBuffer|ArrayBufferView|string,options?:Record<string,unknown>):Promise<unknown>;
   get(key:string):Promise<{body:ReadableStream;httpMetadata?:Record<string,string>}|null>;
   delete(keys:string|string[]):Promise<void>;
   list(options?:Record<string,unknown>):Promise<{objects:Array<{key:string;size:number;uploaded:Date;customMetadata?:Record<string,string>;httpMetadata?:Record<string,string>}>;truncated:boolean;cursor?:string}>;
