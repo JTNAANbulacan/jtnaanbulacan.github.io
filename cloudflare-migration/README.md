@@ -67,6 +67,20 @@ The existing Super Admin guard requires the active account to be the protected `
 
 Replacing only the two Edge Function URLs is insufficient. The three app entry points make direct `db.from(...)` queries and depend on Supabase Auth session methods, Realtime channels, and Storage APIs. A tested Cloudflare client adapter or deliberate endpoint-by-endpoint refactor is required across all three files. Do not switch the portal alone and leave the embedded apps on Supabase.
 
+## Current staging status (2026-11-25)
+
+- Staging D1: `jtnaan-worship-staging` (database ID `46f6305d-8a07-445f-8773-d94286160d5d`).
+- Staging R2: `jtnaan-media-staging`.
+- Staging Worker: `https://jtnaan-cloudflare-api-staging.raldmcihomes01.workers.dev`.
+- Staging portal preview: `https://jtnaan-cloudflare-api-staging.raldmcihomes01.workers.dev/worship-team-hub/portal/`.
+- Admin-only media uploader: `https://jtnaan-cloudflare-api-staging.raldmcihomes01.workers.dev/migration-upload`.
+- Staging database import verified 1,690 rows across 17 tables; source and destination counts match.
+- Storage manifest verified 225 objects totalling 2,472,035,162 bytes. Media bytes have not yet been copied.
+- Supabase public Storage download probe returns HTTP 402. Media transfer must use the user's existing local backup rather than assuming Supabase download access.
+- Worker smoke tests passed: registration/login with a synthetic account, bcrypt verification, refresh/logout, Super Admin boundary, permission-gated song read, R2 upload/read, realtime broadcast/presence, upload page, and all three static app routes.
+- The portal, Worship Hub and Presenter are switched to the Cloudflare compatibility adapter only on this branch. Main/live GitHub Pages remains unchanged.
+- No production cutover has occurred.
+
 ## Safe migration sequence
 
 1. Export and checksum a complete source backup (all public data, auth identity metadata/password hashes, storage object bytes, policies, and function source). Never log password hashes or secrets.
