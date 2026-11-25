@@ -446,8 +446,8 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
     if(op==="delete")return root||(own?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_remove_service_songs","hub_setlist"]));
   }
   if(table==="worship_live_sessions"||table==="worship_live_state"){
-    if(op==="select")return root||hasAny(perms,["hub_live_session","hub_lyrics_display","hub_chords_view","presenter_song_presentation","presenter_presentation_controls"]);
-    if(op==="insert")return root||hasAny(perms,["hub_live_session"])||(hasAny(perms,["presenter_song_presentation"])&&hasAny(perms,["presenter_presentation_controls"]));
+    if(op==="select")return table==="worship_live_state"||root||hasAny(perms,["hub_live_session","hub_lyrics_display","hub_chords_view","presenter_song_presentation","presenter_presentation_controls"]);
+    if(op==="insert")return root||((payload as any)?.controller_user_id===row.user_id&&hasAny(perms,["hub_live_session"]))||((payload as any)?.controller_user_id===row.user_id&&hasAny(perms,["presenter_song_presentation"])&&hasAny(perms,["presenter_presentation_controls"]));
     const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
     const current=id?await env.DB.prepare("SELECT controller_user_id FROM "+table+" WHERE id=?").bind(String(id)).first<{controller_user_id:string|null}>():null;
     return root||((current?.controller_user_id===row.user_id||!current?.controller_user_id)&&hasAny(perms,["hub_live_session","presenter_presentation_controls"]));
