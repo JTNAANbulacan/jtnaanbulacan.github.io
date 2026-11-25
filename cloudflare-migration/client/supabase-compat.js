@@ -1,6 +1,7 @@
 const SESSION_KEY = "jtnaan_cloudflare_session_v1";
 const json = (value) => JSON.stringify(value);
-const parse = (value, fallback = null) => { try { return value ? JSON.parse(value) : fallback; } catch { return fallback; } };\nconst decodeJwt = (token) => { try { const part=token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"); return JSON.parse(decodeURIComponent(escape(atob(part)))); } catch { return {}; } };
+const parse = (value, fallback = null) => { try { return value ? JSON.parse(value) : fallback; } catch { return fallback; } };
+const decodeJwt = (token) => { try { const part=token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"); return JSON.parse(decodeURIComponent(escape(atob(part)))); } catch { return {}; } };
 
 class Query {
   constructor(client, table, schema = "public") {
