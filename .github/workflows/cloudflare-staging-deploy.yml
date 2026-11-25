@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - cloudflare-migration-prep
+      - repair/cloudflare-functional-audit-2026-11-25
     paths:
       - "cloudflare-migration/worker/src/**"
       - "cloudflare-migration/worker/package.json"
@@ -24,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: cloudflare-migration-prep
+          ref: ${{ github.ref_name }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
