@@ -611,7 +611,8 @@ body.wx-no-lyrics #lyrics{visibility:hidden!important}body.wx-no-chords #lyrics 
 <div id="tutorialLayer" class="hidden" aria-live="polite"><div id="tutorialCard"><div class="hint" id="tourCount">APP TUTORIAL</div><h3 id="tourTitle">Welcome!</h3><p id="tourText"></p><div class="tour-actions"><button id="tourSkip" type="button">Skip tutorial</button><div class="row"><button id="tourBack" type="button">Back</button><button id="tourNext" class="primary" type="button">Next</button></div></div></div></div><div id="modal" class="modal"><div class="panel"><div class="row"><h2 id="mtitle">Create</h2><button id="close">✕</button></div><div id="fields"></div><div class="tools"><button id="save" class="primary">Save</button><button id="cancel">Cancel</button></div></div></div>
 <script type="module">
 import {createClient} from '../cloudflare-migration/client/supabase-compat.js';
-const db=createClient('https://jtnaan-cloudflare-api.raldmcihomes01.workers.dev','jtnaan-staging');
+const apiBase=location.hostname.includes('-staging')?location.origin:'https://jtnaan-cloudflare-api.raldmcihomes01.workers.dev';
+const db=createClient(apiBase,'jtnaan-staging');
 const $=x=>document.getElementById(x);
 function confirmCenter(message,title='Please confirm',actionLabel='Delete'){
  return new Promise(resolve=>{
