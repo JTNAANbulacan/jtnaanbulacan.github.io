@@ -179,7 +179,7 @@ body.workspace-chooser-only #appChooser{display:block!important;max-width:760px;
 body.workspace-chooser-only #app,body.workspace-chooser-only #auth{display:none!important}
 
 /* During a live session, only its creator/controller gets the control panels. */
-body.member-session-controls .deck>.cl-l,body.member-session-controls .deck>.cons,body.member-session-controls .stage .playbox{display:none!important}
+body.member-session-controls .deck>.cl-l,body.member-session-controls .deck>.right-rail,body.member-session-controls .deck>.cons,body.member-session-controls .stage .playbox{display:none!important}
 body.member-session-controls #newlist,body.member-session-controls #newsong,body.member-session-controls #libsong,body.member-session-controls #bpmTile{display:none!important}
 .member-audio-enable{display:none!important}body.member-session-controls #memberSessionControls .member-audio-enable{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:6px 10px;border:1px solid #5d8fbe;border-radius:9px;background:#153b58;color:#eaf6ff;font-size:12px;font-weight:800}body.member-session-controls #memberSessionControls .member-audio-enable:disabled{opacity:.8;cursor:default}
 /* Joined session members see the shared song/lyrics, not operator presentation tools. */
@@ -188,6 +188,7 @@ body.member-session-controls #workspaceRibbon,body.member-session-controls .pres
 body.member-live-view .top{display:none!important}
 body.member-live-view .deck{display:block!important;max-width:1100px;margin:12px auto}
 body.member-live-view .deck>.cl-l,
+body.member-live-view .deck>.right-rail,
 body.member-live-view .deck>.notesc,
 body.member-live-view .deck>.cons,
 body.member-live-view .stage .stg,
