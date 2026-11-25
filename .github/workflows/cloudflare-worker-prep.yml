@@ -46,7 +46,7 @@ jobs:
               "worship_password_reset_audit",
               "patch_1_1_backup_worship_playlists",
               "patch_1_1_backup_worship_playlist_songs",
-              "realtime_broadcasts", "realtime_presence"
+              "realtime_broadcasts", "realtime_presence", "migration_storage_manifest"
           }
           missing = expected - tables
           assert not missing, f"Missing D1 tables: {sorted(missing)}"
