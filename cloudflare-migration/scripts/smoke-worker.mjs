@@ -143,14 +143,25 @@ try {
   if(songCreate.status!==200)throw new Error("Synthetic song insert failed: "+(songCreate.data.error||songCreate.status));
   const songUpdate = await call("/api/data", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_songs",operation:"update",filters:[{column:"id",op:"eq",value:testSongId}],payload:{lyrics_chords:"Updated smoke test lyrics",updated_at:new Date().toISOString()}})});
   if(songUpdate.status!==200)throw new Error("Synthetic song lyrics update failed: "+(songUpdate.data.error||songUpdate.status));
+  const songReadback=await call("/api/data",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_songs",operation:"select",columns:"id,title,lyrics_chords,original_key",filters:[{column:"id",op:"eq",value:testSongId}],limit:1})});
+  const savedSong=songReadback.data.data?.[0];
+  if(songReadback.status!==200||savedSong?.title!=="__STAGING_SMOKE_ONLY__"||savedSong?.lyrics_chords!=="Updated smoke test lyrics"||savedSong?.original_key!=="C")throw new Error("Song title/key/lyrics readback did not match the saved values.");
+
   const playlistCreate = await call("/api/data", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_playlists",operation:"insert",payload:{id:testPlaylistId,name:"__STAGING_SMOKE_ONLY__",description:"Synthetic test only",event_date:"2099-01-01",created_by:userId,created_at:testNow}})});
   if(playlistCreate.status!==200)throw new Error("Synthetic Service Date insert failed: "+(playlistCreate.data.error||playlistCreate.status));
   const playlistUpdate = await call("/api/data", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_playlists",operation:"update",filters:[{column:"id",op:"eq",value:testPlaylistId}],payload:{name:"__STAGING_SMOKE_EDITED__"}})});
   if(playlistUpdate.status!==200)throw new Error("Synthetic Service Date update failed: "+(playlistUpdate.data.error||playlistUpdate.status));
+  const playlistReadback=await call("/api/data",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_playlists",operation:"select",columns:"id,name,event_date,created_by",filters:[{column:"id",op:"eq",value:testPlaylistId}],limit:1})});
+  const savedPlaylist=playlistReadback.data.data?.[0];
+  if(playlistReadback.status!==200||savedPlaylist?.name!=="__STAGING_SMOKE_EDITED__"||savedPlaylist?.event_date!=="2099-01-01"||savedPlaylist?.created_by!==userId)throw new Error("Service Date values did not survive readback.");
+
   const linkCreate = await call("/api/data", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_playlist_songs",operation:"insert",payload:{id:testLinkId,playlist_id:testPlaylistId,song_id:testSongId,position:0}})});
   if(linkCreate.status!==200)throw new Error("Synthetic Service Date song add failed: "+(linkCreate.data.error||linkCreate.status));
   const linkRead = await call("/api/data", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_playlist_songs",operation:"select",columns:"*",filters:[],orders:[{column:"position",ascending:true}]})});
   if(linkRead.status!==200||!Array.isArray(linkRead.data.data)||!linkRead.data.data.some(x=>x.id===testLinkId))throw new Error("Unfiltered Service Date song-link read failed: "+(linkRead.data.error||linkRead.status));
+  const savedLink=linkRead.data.data.find(x=>x.id===testLinkId);
+  if(savedLink?.playlist_id!==testPlaylistId||savedLink?.song_id!==testSongId||Number(savedLink?.position)!==0)throw new Error("Playlist-to-song relationship did not persist correctly.");
+
   const linkReorder = await call("/api/data", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_playlist_songs",operation:"update",filters:[{column:"id",op:"eq",value:testLinkId}],payload:{position:3}})});
   if(linkReorder.status!==200)throw new Error("Service Date song reorder failed: "+(linkReorder.data.error||linkReorder.status));
   const flowInsert = await call("/api/data", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_service_flow",operation:"insert",payload:{playlist_id:testPlaylistId,items:[{id:"smoke-item",title:"Smoke Flow",content:"Synthetic content"}],created_by:userId,updated_at:testNow}})});
