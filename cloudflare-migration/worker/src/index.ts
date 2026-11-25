@@ -674,6 +674,7 @@ export default {
       if (url.pathname === "/api/migration/verify-media" && req.method === "POST") return await migrationAction(req,env);
       if (url.pathname.startsWith("/api/storage/")) return await storageAction(req, env, url);
       if (url.pathname.startsWith("/api/realtime/")) return await realtimeAction(req, env, url);
+      if (req.method === "GET" && env.ASSETS) return await env.ASSETS.fetch(req);
       if (req.method !== "POST") return reply({ error: "Method not allowed." }, 405, allowed);
       if (url.pathname === "/api/auth") return await authAction(req, env);
       if (url.pathname === "/api/data") return await dataAction(req, env);
