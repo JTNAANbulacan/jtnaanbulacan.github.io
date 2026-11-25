@@ -84,12 +84,25 @@ jobs:
           D1_NAME: ${{ steps.resources.outputs.d1_name }}
         run: npx --yes wrangler@4.168.0 d1 execute "$D1_NAME" --remote --file ../d1-schema.sql --config wrangler.staging.toml
       - name: Deploy isolated staging Worker
+        id: deploy
+        working-directory: cloudflare-migration/worker
+        run: |
+          set -euo pipefail
+          OUTPUT=$(npx --yes wrangler@4.168.0 deploy --config wrangler.staging.toml 2>&1)
+          echo "$OUTPUT"
+          WORKER_URL=$(echo "$OUTPUT" | grep -Eo 'https://[^[:space:]]+workers.dev' | head -n1)
+          test -n "$WORKER_URL"
+          echo "worker_url=$WORKER_URL" >> "$GITHUB_OUTPUT"
+      - name: Set staging-only JWT signing secret
         working-directory: cloudflare-migration/worker
         run: |
           set -euo pipefail
           printf '%s' "$(openssl rand -hex 32)" | npx --yes wrangler@4.168.0 secret put JWT_SECRET --config wrangler.staging.toml
-          npx --yes wrangler@4.168.0 deploy --config wrangler.staging.toml
       - name: Verify staging Worker health
+        env:
+          WORKER_URL: ${{ steps.deploy.outputs.worker_url }}
         run: |
-          curl -fsS "https://jtnaan-cloudflare-api-staging.$(npx --yes wrangler@4.168.0 whoami 2>/dev/null | sed -n 's/.*subdomain: \([^ ]*\).*/\1/p').workers.dev/health" || true
+          set -euo pipefail
+          curl -fsS "$WORKER_URL/health"
+          echo
           echo "Staging D1 and R2 are provisioned. No source data has been imported and no live app has been switched."
