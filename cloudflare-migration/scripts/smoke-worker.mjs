@@ -30,13 +30,18 @@ const username = "staging-smoke-" + randomBytes(5).toString("hex");
 let userId = null;
 let refreshToken = null;
 let accessToken = null;
-const objectPath = "migration-smoke/" + username + ".txt";
+const imagePath = "migration-smoke/" + username + ".png";
+const videoPath = "migration-smoke/" + username + ".mp4";
 let uploaded = false;
 
 try {
   const health = await call("/health");
   if (health.status !== 200 || health.data.status !== "ok") throw new Error("Worker health check failed.");
   console.log("Worker health: passed");
+  const preflight = await fetch(workerUrl + "/api/storage/worship-backdrops/preflight-test", { method:"OPTIONS", headers:{ Origin:"https://jtnaanbulacan.github.io", "Access-Control-Request-Method":"PUT", "Access-Control-Request-Headers":"authorization,x-content-type,x-upsert" } });
+  const allowedHeaders = preflight.headers.get("Access-Control-Allow-Headers") || "";
+  if (preflight.status !== 204 || !allowedHeaders.includes("x-content-type") || !allowedHeaders.includes("x-upsert")) throw new Error("Browser R2 upload CORS preflight failed.");
+  console.log("Browser R2 upload CORS preflight: passed");
   const uploadPage = await fetch(workerUrl + "/migration-upload");
   const uploadHtml = await uploadPage.text();
   if (!uploadPage.ok || !uploadHtml.includes("JTNAAN Media Migration") || !uploadHtml.includes("webkitdirectory")) throw new Error("Admin media uploader page did not load correctly.");
@@ -72,9 +77,10 @@ try {
   if (denied.status !== 403) throw new Error("Member was not correctly denied Super Admin access.");
   console.log("Super Admin boundary: passed");
 
-  const meta = JSON.stringify({ role:"member", status:"active", must_change_password:false, permissions:["hub_song_library","hub_live_session","presenter_background_media"], permission_schema_version:2 });
+  const imagePermissions = ["hub_song_library","hub_live_session","presenter_upload_background_images"];
+  const meta = JSON.stringify({ role:"member", status:"active", must_change_password:false, permissions:imagePermissions, permission_schema_version:2 });
   await d1("UPDATE auth_users SET raw_app_meta_data=? WHERE id=?", [meta, userId]);
-  await d1("UPDATE worship_accounts SET sections=? WHERE user_id=?", [JSON.stringify(["hub_song_library","hub_live_session","presenter_background_media"]), userId]);
+  await d1("UPDATE worship_accounts SET sections=? WHERE user_id=?", [JSON.stringify(imagePermissions), userId]);
 
   const refresh = await call("/api/auth", {
     method: "POST", headers: { "Content-Type": "application/json" },
@@ -122,17 +128,35 @@ try {
   await d1("DELETE FROM worship_live_sessions WHERE id=?", [sessionRow.id]);
   console.log("Live session create, generated ID/timestamps, and end-session update: passed");
 
-  const upload = await call("/api/storage/worship-backdrops/" + objectPath.split("/").map(encodeURIComponent).join("/"), {
-    method: "PUT",
-    headers: { Authorization:"Bearer "+token, "X-Content-Type":"text/plain", "X-Upsert":"false" },
-    body: "JTNAAN staging storage smoke test"
+  const uploadImage = await call("/api/storage/worship-backdrops/" + imagePath.split("/").map(encodeURIComponent).join("/"), {
+    method:"PUT", headers:{ Authorization:"Bearer "+token, "X-Content-Type":"image/png", "X-Upsert":"false" },
+    body:new Uint8Array([137,80,78,71,13,10,26,10])
   });
-  if (upload.status !== 200) throw new Error("R2 upload failed: " + (upload.data.error || upload.status));
+  if(uploadImage.status!==200)throw new Error("Image-only permission should allow image upload: "+(uploadImage.data.error||uploadImage.status));
   uploaded = true;
-  const download = await fetch(workerUrl + "/api/storage/worship-backdrops/" + objectPath.split("/").map(encodeURIComponent).join("/"));
-  const text = await download.text();
-  if (!download.ok || text !== "JTNAAN staging storage smoke test") throw new Error("R2 public object read failed.");
-  console.log("R2 upload and object read: passed");
+  const denyVideo = await call("/api/storage/worship-backdrops/" + videoPath.split("/").map(encodeURIComponent).join("/"), {
+    method:"PUT", headers:{ Authorization:"Bearer "+token, "X-Content-Type":"video/mp4", "X-Upsert":"false" }, body:new Uint8Array([0,0,0,0])
+  });
+  if(denyVideo.status!==403)throw new Error("Image-only permission incorrectly allowed video upload.");
+  const download = await fetch(workerUrl + "/api/storage/worship-backdrops/" + imagePath.split("/").map(encodeURIComponent).join("/"));
+  if(!download.ok || (await download.arrayBuffer()).byteLength!==8)throw new Error("R2 image object read failed.");
+  console.log("R2 image upload/read and image-only permission boundary: passed");
+
+  const videoPermissions=["presenter_upload_background_videos","presenter_delete_backgrounds"];
+  await d1("UPDATE auth_users SET raw_app_meta_data=? WHERE id=?", [JSON.stringify({role:"member",status:"active",must_change_password:false,permissions:videoPermissions,permission_schema_version:2}),userId]);
+  await d1("UPDATE worship_accounts SET sections=? WHERE user_id=?", [JSON.stringify(videoPermissions),userId]);
+  const videoRefresh=await call("/api/auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"refresh",refresh_token:refreshToken})});
+  if(videoRefresh.status!==200||!videoRefresh.data.session?.access_token)throw new Error("Could not refresh session for video permission test.");
+  token=videoRefresh.data.session.access_token;accessToken=token;refreshToken=videoRefresh.data.session.refresh_token;
+  const uploadVideo=await call("/api/storage/worship-backdrops/"+videoPath.split("/").map(encodeURIComponent).join("/"),{
+    method:"PUT",headers:{Authorization:"Bearer "+token,"X-Content-Type":"video/mp4","X-Upsert":"false"},body:new Uint8Array([0,0,0,0])
+  });
+  if(uploadVideo.status!==200)throw new Error("Video-only permission should allow video upload: "+(uploadVideo.data.error||uploadVideo.status));
+  const denyImage=await call("/api/storage/worship-backdrops/"+imagePath.split("/").map(encodeURIComponent).join("/"),{
+    method:"PUT",headers:{Authorization:"Bearer "+token,"X-Content-Type":"image/png","X-Upsert":"false"},body:new Uint8Array([137,80,78,71,13,10,26,10])
+  });
+  if(denyImage.status!==403)throw new Error("Video-only permission incorrectly allowed image upload.");
+  console.log("R2 video upload and video-only permission boundary: passed");
 
   const broadcast = await call("/api/realtime/broadcast", {
     method:"POST", headers:{ "Content-Type":"application/json", Authorization:"Bearer "+token },
@@ -166,7 +190,7 @@ try {
   if (uploaded) {
     await call("/api/storage/remove", {
       method:"POST", headers:{ "Content-Type":"application/json", Authorization:"Bearer "+accessToken },
-      body:JSON.stringify({bucket:"worship-backdrops",paths:[objectPath]})
+      body:JSON.stringify({bucket:"worship-backdrops",paths:[imagePath,videoPath]})
     }).catch(()=>{});
   }
   if (userId) {
