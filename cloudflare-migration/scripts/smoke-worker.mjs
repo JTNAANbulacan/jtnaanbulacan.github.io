@@ -102,6 +102,23 @@ try {
   if (songs.status !== 200 || !Array.isArray(songs.data.data)) throw new Error("Authorized song-library read failed.");
   console.log("D1 data API and permission-gated song read: passed");
 
+  // Prove the granular Presenter Song Library grant works by itself.
+  const soloSongMeta=JSON.stringify({role:"member",status:"active",must_change_password:false,permissions:["presenter_song_library"],permission_schema_version:2});
+  await d1("UPDATE auth_users SET raw_app_meta_data=? WHERE id=?",[soloSongMeta,userId]);
+  await d1("UPDATE worship_accounts SET sections=? WHERE user_id=?",[JSON.stringify(["presenter_song_library"]),userId]);
+  const soloRefresh=await call("/api/auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"refresh",refresh_token:refreshToken})});
+  if(soloRefresh.status!==200||!soloRefresh.data.session?.access_token)throw new Error("Presenter Song Library-only session refresh failed.");
+  token=soloRefresh.data.session.access_token;accessToken=token;refreshToken=soloRefresh.data.session.refresh_token;
+  const soloSongRead=await call("/api/data",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_songs",operation:"select",columns:"id,title",filters:[],limit:1})});
+  if(soloSongRead.status!==200||!Array.isArray(soloSongRead.data.data))throw new Error("Presenter Song Library permission did not independently authorize song reads.");
+  const restoreMeta=JSON.stringify({role:"member",status:"active",must_change_password:false,permissions:imagePermissions,permission_schema_version:2});
+  await d1("UPDATE auth_users SET raw_app_meta_data=? WHERE id=?",[restoreMeta,userId]);
+  await d1("UPDATE worship_accounts SET sections=? WHERE user_id=?",[JSON.stringify(imagePermissions),userId]);
+  const restoreRefresh=await call("/api/auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"refresh",refresh_token:refreshToken})});
+  if(restoreRefresh.status!==200||!restoreRefresh.data.session?.access_token)throw new Error("Staging smoke permissions could not be restored.");
+  token=restoreRefresh.data.session.access_token;accessToken=token;refreshToken=restoreRefresh.data.session.refresh_token;
+  console.log("Presenter Song Library-only permission: passed");
+
   // Exercise CRUD and unfiltered reads using only synthetic staging records.
   testSongId = randomBytes(16).toString("hex");
   testPlaylistId = randomBytes(16).toString("hex");
