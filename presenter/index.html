@@ -698,8 +698,8 @@ async function changePlaylist(id){if(!id)return;const first=links.filter(x=>x.pl
 async function moveServiceSong(linkId,delta){if(!canAny('presenter_service_order','presenter_arrange_service_songs'))return alert('Your account does not have Arrange Service Songs permission.');const ordered=links.filter(x=>x.playlist_id===$('playlistSelect').value).sort((a,b)=>(a.position??0)-(b.position??0));const i=ordered.findIndex(x=>x.id===linkId),j=i+delta;if(i<0||j<0||j>=ordered.length)return;const a=ordered[i],b=ordered[j];const pa=Number(a.position)||i,pb=Number(b.position)||j;const r=await Promise.all([db.from('worship_playlist_songs').update({position:pb}).eq('id',a.id),db.from('worship_playlist_songs').update({position:pa}).eq('id',b.id)]);const err=r.find(x=>x.error);if(err){setStatus('Could not reorder songs: '+err.error.message);return}a.position=pb;b.position=pa;render()}
 function openServiceSongArranger(){
  if(!canAny('presenter_service_order','presenter_arrange_service_songs'))return setStatus('Your account does not have Arrange Service Songs permission.');
- const playlistId=$('playlistSelect').value;if(!playlistId)return setStatus('Choose a Service Date first.');
- const ordered=links.filter(x=>x.playlist_id===playlistId).sort((a,b)=>(Number(a.position)||0)-(Number(b.position)||0)).map(x=>({...x}));
+ const playlistId=String($('playlistSelect').value||'');if(!playlistId)return setStatus('Choose a Service Date first.');
+ const ordered=links.filter(x=>String(x.playlist_id)===playlistId).sort((a,b)=>(Number(a.position)||0)-(Number(b.position)||0)).map(x=>({...x}));
  if(!ordered.length)return setStatus('Add songs to this Service Date before arranging them.');
  const overlay=document.createElement('div');overlay.className='song-arrange-overlay';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label','Arrange songs in Service Date');
  const card=document.createElement('section');card.className='song-arrange-card';
@@ -710,7 +710,7 @@ function openServiceSongArranger(){
  function paint(){
   list.replaceChildren();
   ordered.forEach((link,index)=>{
-   const song=songs.find(x=>x.id===link.song_id);const row=document.createElement('div');row.className='song-arrange-row';row.draggable=true;
+   const song=songs.find(x=>String(x.id)===String(link.song_id));const row=document.createElement('div');row.className='song-arrange-row';row.draggable=true;
    const grip=document.createElement('span');grip.className='song-arrange-grip';grip.textContent='⠿';grip.title='Drag to reorder';
    const num=document.createElement('span');num.className='song-arrange-index';num.textContent=String(index+1)+'.';
    const name=document.createElement('span');name.className='song-arrange-name';name.textContent=song?(song.title+(song.artist?' — '+song.artist:'')):'Unavailable song';
@@ -735,7 +735,7 @@ function openServiceSongArranger(){
   save.disabled=true;cancel.disabled=true;save.textContent='Saving…';
   try{
    for(let i=0;i<ordered.length;i++){const result=await db.from('worship_playlist_songs').update({position:i}).eq('id',ordered[i].id).eq('playlist_id',playlistId);if(result.error)throw new Error('Could not save song '+(i+1)+': '+result.error.message)}
-   ordered.forEach((row,i)=>{const existing=links.find(x=>x.id===row.id);if(existing)existing.position=i});
+   ordered.forEach((row,i)=>{const existing=links.find(x=>String(x.id)===String(row.id));if(existing)existing.position=i});
    $('playlistSelect').value=playlistId;render();setStatus('Song order saved for '+(playlists.find(x=>x.id===playlistId)?.name||'this Service Date')+'.');close();
   }catch(error){setStatus('Song order could not be fully saved. Verify the Service Date before further edits. '+(error.message||error));save.disabled=false;cancel.disabled=false;save.textContent='Retry Save'}
  };
