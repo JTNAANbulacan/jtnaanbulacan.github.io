@@ -54,7 +54,7 @@ class Query {
 }
 
 class Channel {
-  constructor(client,name,options={}){this.client=client;this.name=name;this.options=options;this.handlers=[];this.status="CLOSED";this.timer=null;this.closed=false;this.presence={};this.bc=null;}
+  constructor(client,name,options={}){this.client=client;this.name=name;this.options=options;this.handlers=[];this.status="CLOSED";this.timer=null;this.closed=false;this.presence={};this.bc=null;this.broadcastSince=0;}
   on(type,filter,callback){
     if(typeof filter==="function"){callback=filter;filter={};}
     this.handlers.push({type,filter:filter||{},callback});
@@ -68,6 +68,7 @@ class Channel {
     }
     if(this.handlers.some(h=>h.type==="postgres_changes"))this.poll();
     if(this.handlers.some(h=>h.type==="presence"))this.presencePoll();
+    if(this.handlers.some(h=>h.type==="broadcast"))this.broadcastPoll();
     callback?.("SUBSCRIBED");
     return this;
   }
@@ -106,6 +107,15 @@ class Channel {
       await new Promise(r=>setTimeout(r,1200));
     }
   }
+  async broadcastPoll(){
+    while(!this.closed){
+      try{
+        const result=await this.client.request("/api/realtime/broadcast",{method:"GET",query:{channel:this.name,since:this.broadcastSince}});
+        for(const item of result.data||[]){this.broadcastSince=Math.max(this.broadcastSince,Number(item.id)||0);this.dispatchBroadcast(item.payload);}
+      }catch{}
+      await new Promise(r=>setTimeout(r,300));
+    }
+  }
   async presencePoll(){
     while(!this.closed){
       try{
@@ -113,7 +123,8 @@ class Channel {
         this.presence=data||{};
         for(const h of this.handlers.filter(x=>x.type==="presence"&&x.filter.event==="sync"))h.callback?.();
       }catch{}
-      await new Promise(r=>setTimeout(r,2500));
+      try{if(this.presence[this.client.userId])await this.track(this.presence[this.client.userId])}catch{}
+      await new Promise(r=>setTimeout(r,5000));
     }
   }
   unsubscribe(){this.closed=true;this.status="CLOSED";if(this.bc)this.bc.close();this.bc=null;return Promise.resolve("ok");}
