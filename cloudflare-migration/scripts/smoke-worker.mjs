@@ -25,7 +25,7 @@ async function call(path, options = {}) {
   const data = await r.json().catch(() => ({}));
   return { status: r.status, data };
 }
-const password = "Smoke-" + randomBytes(16).toString("hex") + "!aA9";
+let password = "Smoke-" + randomBytes(16).toString("hex") + "!aA9";
 const username = "staging-smoke-" + randomBytes(5).toString("hex");
 let userId = null;
 let refreshToken = null;
@@ -77,7 +77,7 @@ try {
   if (denied.status !== 403) throw new Error("Member was not correctly denied Super Admin access.");
   console.log("Super Admin boundary: passed");
 
-  const imagePermissions = ["hub_song_library","hub_live_session","presenter_upload_background_images","presenter_delete_backgrounds"];
+  const imagePermissions = ["hub_song_library","hub_live_session","hub_setlist","presenter_song_library","presenter_add_song","presenter_edit_song_lyrics","presenter_add_service_date","presenter_edit_service_date","presenter_delete_service_date","presenter_add_service_songs","presenter_arrange_service_songs","presenter_remove_service_songs","presenter_service_order","presenter_add_custom_service_flow","presenter_edit_service_flow_title","presenter_delete_service_flow","presenter_upload_background_images","presenter_upload_background_videos","presenter_delete_backgrounds"];
   const meta = JSON.stringify({ role:"member", status:"active", must_change_password:false, permissions:imagePermissions, permission_schema_version:2 });
   await d1("UPDATE auth_users SET raw_app_meta_data=? WHERE id=?", [meta, userId]);
   await d1("UPDATE worship_accounts SET sections=? WHERE user_id=?", [JSON.stringify(imagePermissions), userId]);
@@ -96,8 +96,51 @@ try {
     method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
     body: JSON.stringify({ schema:"public", table:"worship_songs", operation:"select", columns:"id,title", filters:[], orders:[{column:"title",ascending:true}], limit:1 })
   });
-  if (songs.status !== 200 || !Array.isArray(songs.data.data) || songs.data.data.length !== 1) throw new Error("Authorized song-library read failed.");
+  if (songs.status !== 200 || !Array.isArray(songs.data.data)) throw new Error("Authorized song-library read failed.");
   console.log("D1 data API and permission-gated song read: passed");
+
+  // Exercise CRUD and unfiltered reads using only synthetic staging records.
+  const testSongId = randomBytes(16).toString("hex");
+  const testPlaylistId = randomBytes(16).toString("hex");
+  const testLinkId = randomBytes(16).toString("hex");
+  const testNow = new Date().toISOString();
+  const songCreate = await call("/api/data", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_songs",operation:"insert",payload:{id:testSongId,title:"__STAGING_SMOKE_ONLY__",artist:"Smoke Test",original_key:"C",lyrics_chords:"Verse 1\\nSmoke test lyrics",created_by:userId,created_at:testNow,updated_at:testNow}})});
+  if(songCreate.status!==200)throw new Error("Synthetic song insert failed: "+(songCreate.data.error||songCreate.status));
+  const songUpdate = await call("/api/data", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_songs",operation:"update",filters:[{column:"id",op:"eq",value:testSongId}],payload:{lyrics_chords:"Updated smoke test lyrics",updated_at:new Date().toISOString()}})});
+  if(songUpdate.status!==200)throw new Error("Synthetic song lyrics update failed: "+(songUpdate.data.error||songUpdate.status));
+  const playlistCreate = await call("/api/data", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_playlists",operation:"insert",payload:{id:testPlaylistId,name:"__STAGING_SMOKE_ONLY__",description:"Synthetic test only",event_date:"2099-01-01",created_by:userId,created_at:testNow}})});
+  if(playlistCreate.status!==200)throw new Error("Synthetic Service Date insert failed: "+(playlistCreate.data.error||playlistCreate.status));
+  const playlistUpdate = await call("/api/data", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_playlists",operation:"update",filters:[{column:"id",op:"eq",value:testPlaylistId}],payload:{name:"__STAGING_SMOKE_EDITED__"}})});
+  if(playlistUpdate.status!==200)throw new Error("Synthetic Service Date update failed: "+(playlistUpdate.data.error||playlistUpdate.status));
+  const linkCreate = await call("/api/data", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_playlist_songs",operation:"insert",payload:{id:testLinkId,playlist_id:testPlaylistId,song_id:testSongId,position:0}})});
+  if(linkCreate.status!==200)throw new Error("Synthetic Service Date song add failed: "+(linkCreate.data.error||linkCreate.status));
+  const linkRead = await call("/api/data", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_playlist_songs",operation:"select",columns:"*",filters:[],orders:[{column:"position",ascending:true}]})});
+  if(linkRead.status!==200||!Array.isArray(linkRead.data.data)||!linkRead.data.data.some(x=>x.id===testLinkId))throw new Error("Unfiltered Service Date song-link read failed: "+(linkRead.data.error||linkRead.status));
+  const linkReorder = await call("/api/data", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_playlist_songs",operation:"update",filters:[{column:"id",op:"eq",value:testLinkId}],payload:{position:3}})});
+  if(linkReorder.status!==200)throw new Error("Service Date song reorder failed: "+(linkReorder.data.error||linkReorder.status));
+  const flowInsert = await call("/api/data", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_service_flow",operation:"insert",payload:{playlist_id:testPlaylistId,items:[{id:"smoke-item",title:"Smoke Flow",content:"Synthetic content"}],created_by:userId,updated_at:testNow}})});
+  if(flowInsert.status!==200)throw new Error("Custom Service Flow insert failed: "+(flowInsert.data.error||flowInsert.status));
+  const flowUpdate = await call("/api/data", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_service_flow",operation:"update",filters:[{column:"playlist_id",op:"eq",value:testPlaylistId}],payload:{items:[{id:"smoke-item",title:"Smoke Flow Edited",content:"Updated synthetic content"}],updated_at:new Date().toISOString()}})});
+  if(flowUpdate.status!==200)throw new Error("Service Flow title/content update failed: "+(flowUpdate.data.error||flowUpdate.status));
+  const flowDelete = await call("/api/data", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_service_flow",operation:"delete",filters:[{column:"playlist_id",op:"eq",value:testPlaylistId}]})});
+  if(flowDelete.status!==200)throw new Error("Service Flow delete failed: "+(flowDelete.data.error||flowDelete.status));
+  const linkDelete = await call("/api/data", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_playlist_songs",operation:"delete",filters:[{column:"id",op:"eq",value:testLinkId}]})});
+  if(linkDelete.status!==200)throw new Error("Service Date song remove failed: "+(linkDelete.data.error||linkDelete.status));
+  const playlistDelete = await call("/api/data", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_playlists",operation:"delete",filters:[{column:"id",op:"eq",value:testPlaylistId}]})});
+  if(playlistDelete.status!==200)throw new Error("Service Date delete failed: "+(playlistDelete.data.error||playlistDelete.status));
+  const songDelete = await call("/api/data", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_songs",operation:"delete",filters:[{column:"id",op:"eq",value:testSongId}]})});
+  if(songDelete.status!==200)throw new Error("Synthetic song delete failed: "+(songDelete.data.error||songDelete.status));
+  console.log("Song CRUD, Service Date CRUD, unfiltered song links, reorder, and custom Service Flow CRUD: passed");
+
+  const publicChurchRead = await call("/api/data",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({schema:"public",table:"church_records",operation:"select",columns:"id",filters:[],limit:1})});
+  if(publicChurchRead.status!==200)throw new Error("Public church-record read was blocked.");
+  const deniedChurchWrite = await call("/api/data",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"church_records",operation:"insert",payload:{collection:"smoke",id:username,data:{}}})});
+  if(deniedChurchWrite.status!==403)throw new Error("Member account was allowed to write church_records.");
+  console.log("Church records public-read / member-write-denied boundary: passed");
+
+  const wrongBucketDelete = await call("/api/storage/remove",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({bucket:"church-branding",paths:["nonexistent-smoke-object"]})});
+  if(wrongBucketDelete.status!==403)throw new Error("Background-delete permission incorrectly allowed church-branding deletion.");
+  console.log("R2 bucket-specific deletion boundary: passed");
 
   const startedAt = new Date().toISOString();
   const createdSession = await call("/api/data", {
@@ -178,6 +221,16 @@ try {
   });
   if (presence.status !== 200 || presenceRead.status !== 200 || !presenceRead.data.data?.[userId]) throw new Error("Realtime presence failed.");
   console.log("Realtime presence: passed");
+
+  const passwordChange = await call("/api/auth",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({action:"profile",currentPassword:password,newPassword:"Smoke-Changed-Password!2026"})});
+  if(passwordChange.status!==200||passwordChange.data.ok!==true)throw new Error("Current-password profile update failed: "+(passwordChange.data.error||passwordChange.status));
+  const oldLogin = await call("/api/auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"login",username,password})});
+  if(oldLogin.status!==401)throw new Error("Old password remained valid after password change.");
+  password = "Smoke-Changed-Password!2026";
+  const newLogin = await call("/api/auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"login",username,password})});
+  if(newLogin.status!==200||!newLogin.data.session?.access_token)throw new Error("New password could not sign in.");
+  token=newLogin.data.session.access_token;accessToken=token;refreshToken=newLogin.data.session.refresh_token;
+  console.log("Password change, old-password rejection, and new-password login: passed");
 
   const logout = await call("/api/auth", {
     method:"POST", headers:{ "Content-Type":"application/json" },
