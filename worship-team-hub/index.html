@@ -1012,7 +1012,31 @@ $('joinLive').onclick=async()=>{
    finally{$('save').disabled=false}
   });
 };
-$('release').onclick=()=>{if(!ctl())return;if(confirm('End this team session for everyone? Other teams will remain live.'))wxCtl({controller_user_id:null,is_live:false,session_code:null,annotations:[]})};
+$('release').onclick=async()=>{
+ if(!ctl()||!live?.id||!live?.is_live)return;
+ if(!confirm('End this team session for everyone? Other teams will remain live.'))return;
+ const button=$('release'),sessionId=live.id,endedAt=new Date().toISOString();
+ const meta=live.presentation_state&&typeof live.presentation_state==='object'?live.presentation_state:{};
+ const startedAt=meta.session_timer_started_at||live.created_at||endedAt;
+ const startMs=Date.parse(startedAt),endMs=Date.parse(endedAt);
+ const durationSeconds=Number.isFinite(startMs)&&Number.isFinite(endMs)?Math.max(0,Math.floor((endMs-startMs)/1000)):0;
+ const historyState={...meta,session_timer_started_at:startedAt,session_timer_ended_at:endedAt,session_timer_duration_seconds:durationSeconds,session_ended_by:user.id,session_end_reason:'End Session'};
+ button.disabled=true;button.textContent='Ending session…';
+ try{
+  const {data,error}=await db.from('worship_live_sessions').update({controller_user_id:null,is_live:false,session_code:null,annotations:[],presentation_state:historyState,updated_by:user.id,updated_at:endedAt}).eq('id',sessionId).eq('is_live',true).select('*').maybeSingle();
+  if(error)throw new Error(error.message);
+  if(!data)throw new Error('The session was not changed in the database. It may already have ended or your account may no longer control it.');
+  live=data;
+  await liveSync(data);
+  $('status').textContent='Session ended · timer stopped · duration '+Math.floor(durationSeconds/60)+'m '+(durationSeconds%60)+'s';
+ }catch(e){
+  alert('Could not end the live session: '+e.message);
+  try{await liveSync()}catch(_){}
+ }finally{
+  button.disabled=false;
+  button.textContent='End Live Session';
+ }
+};
 $('leaveLiveView').onclick=()=>{W.follow=false;document.body.classList.remove('member-live-view');$('joinLive').textContent='↗ Join Live Session';$('fol').classList.add('hidden');draw()};$('memberViewInstrumentalist').onclick=()=>setStageRole('instrumentalist');$('memberViewSinger').onclick=()=>setStageRole('singer');$('memberLeaveSession').onclick=()=>{if(!confirm('Leave this live session? The session will continue for everyone else.'))return;W.follow=false;W.joined=false;W.joinCode=null;try{localStorage.removeItem('wx_live_id')}catch(_){}location.replace(location.pathname)};
 $('libsong').onclick=()=>{if(!isSuperAdmin()&&(!hasPermission('hub_song_library')||!hasPermission('hub_setlist')))return alert('Your account needs Song Library and Setlist permissions to add library songs.');if(!active)return alert('Create a playlist first.');const targetPlaylistId=active.id;const inSet=new Set(links.filter(x=>x.playlist_id===targetPlaylistId).map(x=>x.song_id));modal('Song library','<input id="fq" placeholder="Search all songs…"><div id="fl2" class="list" style="max-height:50vh;overflow:auto;margin-top:8px"></div>',async()=>close());
  const d2=()=>{const q=$('fq').value.toLowerCase();$('fl2').innerHTML=songs.filter(s=>!inSet.has(s.id)&&(s.title+' '+(s.artist||'')).toLowerCase().includes(q)).map(s=>'<button class="item" data-a="'+s.id+'">＋ '+esc(s.title)+'<small>'+esc(s.artist||'')+' · '+esc(s.original_key||'')+'</small></button>').join('')||'<p class="muted">No more songs in the library.</p>'};$('fq').oninput=d2;d2();
