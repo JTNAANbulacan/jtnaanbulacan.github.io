@@ -17,6 +17,11 @@ on:
 permissions:
   contents: read
 
+# Prevent overlapping deployments and repeated health probes against the same staging Worker.
+concurrency:
+  group: jtnaan-cloudflare-staging-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   deploy-staging:
     runs-on: ubuntu-latest
@@ -89,6 +94,19 @@ jobs:
           WORKER_URL: ${{ steps.deploy.outputs.worker_url }}
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --retry 8 --retry-all-errors --retry-delay 5 --retry-max-time 90 "$WORKER_URL/health"
+          headers="$(mktemp)"
+          body="$(mktemp)"
+          trap 'rm -f "$headers" "$body"' EXIT
+          status="$(curl --silent --show-error --max-time 20 \
+            --user-agent "JTNAAN-Staging-HealthCheck/1.0 (+https://jtnaanbulacan.github.io)" \
+            --dump-header "$headers" --output "$body" --write-out "%{http_code}" \
+            "$WORKER_URL/health")"
+          echo "Staging health HTTP status: $status"
+          grep -iE '^(HTTP/|server:|cf-ray:|cf-cache-status:|retry-after:|content-type:)' "$headers" || true
+          cat "$body"
+          if [ "$status" != "200" ]; then
+            echo "::error::Staging health check failed with HTTP $status. Response headers and body are shown above; no rapid retry loop was started."
+            exit 1
+          fi
       - name: Run isolated staging end-to-end smoke tests
         run: node cloudflare-migration/scripts/smoke-worker.mjs
