@@ -782,7 +782,36 @@ async function deletePlaylist(){
  finally{$('deletePlaylist').disabled=!canAny('presenter_service_order','presenter_delete_service_date')||!playlists.length;}
 }
 async function removeServiceSong(linkId){if(!canAny('presenter_service_order','presenter_remove_service_songs'))return alert('Your account does not have Remove Service Songs permission.');if(!(await confirmCenter('Remove this song from this Service Date? The song and its lyrics/chords will remain in the shared song library.','Remove song from Service Date','Remove')))return;const row=links.find(x=>x.id===linkId);const {error}=await db.from('worship_playlist_songs').delete().eq('id',linkId);if(error){setStatus('Could not remove song: '+error.message);return}links=links.filter(x=>x.id!==linkId);if(row?.song_id===selected?.id){selected=null;sections=[];sectionIndex=0;slideIndex=0;if(ctl())await saveState({section_index:0,slide_index:0,custom_slide:null},{song_id:null,song_index:0,scroll_position:0})}render()}
-async function addSong(id){const playlistId=$('playlistSelect').value;if(!playlistId)return alert('Choose a service playlist first.');if(!canAny('presenter_service_order','presenter_add_service_songs'))return alert('Your account does not have Add Service Songs permission.');if(links.some(x=>x.playlist_id===playlistId&&x.song_id===id))return setStatus('That song is already in this service.');const position=Math.max(-1,...links.filter(x=>x.playlist_id===playlistId).map(x=>Number(x.position)||0))+1;const {data,error}=await db.from('worship_playlist_songs').insert({playlist_id:playlistId,song_id:id,position}).select('*').single();if(error){setStatus('Could not add song: '+error.message);return}links.push(data);$('librarySearch').value='';render();await chooseSong(id);setStatus('Song added to the service order.')}
+async function addSong(id){
+ const playlistId=$('playlistSelect').value;
+ if(!playlistId)return setStatus('Choose a Service Date before adding a song.');
+ if(!canAny('presenter_service_order','presenter_add_service_songs'))return setStatus('Add Service Songs is disabled for this account. Ask the Super Admin to enable Presenter → Service Songs → Add songs from shared Song Library.');
+ const existing=links.find(x=>x.playlist_id===playlistId&&x.song_id===id);
+ if(existing){setStatus('This song is already in the selected Service Date.');return}
+ const song=songs.find(x=>x.id===id);
+ if(!song){setStatus('The selected song could not be found in the loaded Song Library. Refresh the Presenter and try again.');return}
+ const position=Math.max(-1,...links.filter(x=>x.playlist_id===playlistId).map(x=>Number(x.position)||0))+1;
+ const link={id:crypto.randomUUID(),playlist_id:playlistId,song_id:id,position};
+ setStatus('Adding "'+song.title+'" to the selected Service Date…');
+ try{
+  const inserted=await db.from('worship_playlist_songs').insert(link);
+  if(inserted.error)throw new Error(inserted.error.message||'The playlist entry could not be saved.');
+  // Verify the persisted link by its unique playlist/song pair instead of relying
+  // on the compatibility layer's INSERT RETURNING emulation.
+  const verified=await db.from('worship_playlist_songs').select('*').eq('playlist_id',playlistId).eq('song_id',id).maybeSingle();
+  if(verified.error)throw new Error('The insert was sent, but the saved playlist entry could not be verified: '+verified.error.message);
+  if(!verified.data)throw new Error('The database did not return the new playlist entry. The song was not confirmed as added.');
+  links=links.filter(x=>!(x.playlist_id===playlistId&&x.song_id===id));
+  links.push(verified.data);
+  $('librarySearch').value='';
+  if($('dialogSearch'))$('dialogSearch').value='';
+  render();
+  await chooseSong(id);
+  setStatus('✓ "'+song.title+'" was added to '+(playlists.find(x=>x.id===playlistId)?.name||'the selected Service Date')+'.');
+ }catch(e){
+  setStatus('Could not add "'+song.title+'" to the Service Date: '+(e.message||String(e)));
+ }
+}
 async function makeCode(){for(let i=0;i<10;i++){const code=String(100000+Math.floor(Math.random()*900000));const {data,error}=await db.from('worship_live_sessions').select('id').eq('session_code',code).maybeSingle();if(error)throw error;if(!data)return code}throw new Error('Could not create a unique join code.')}
 async function startLive(){if(!user)return;if(!hasPermission('presenter_song_presentation')||!hasPermission('presenter_presentation_controls')){setStatus('Starting a live presentation requires Song Presentation and Presentation Controls permissions.');return}try{const code=await makeCode(),startedAt=new Date().toISOString(),serviceDateId=$('playlistSelect').value||null,serviceDate=playlists.find(x=>x.id===serviceDateId)||null;const historyState={session_timer_started_at:startedAt,session_timer_ended_at:null,session_started_by:user.id,session_owner_id:serviceDate?.created_by||user.id,session_service_date_name:serviceDate?.name||'Unassigned Service Date',session_service_date:serviceDate?.event_date||null,session_ended_by:null,session_end_reason:null,session_origin:'Presenter'};const {data,error}=await db.from('worship_live_sessions').insert({controller_user_id:user.id,updated_by:user.id,is_live:true,session_code:code,scroll_position:0,annotations:[],song_index:0,transpose:0,playlist_id:serviceDateId,song_id:selected?.id||null,presentation_state:{...state(),...historyState,section_index:0,slide_index:0,blank:false,custom_slide:null}}).select('*').single();if(error)throw error;live=data;localStorage.setItem('wx_live_id',data.id);setStatus('Live session started. Team join code: '+code);render();subscribeLive()}catch(e){setStatus('Could not start live session: '+(e.message||e))}}
 async function joinLiveSession(){
