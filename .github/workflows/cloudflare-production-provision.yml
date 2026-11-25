@@ -23,6 +23,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install Worker dependencies
+        working-directory: cloudflare-migration/worker
+        run: npm install --ignore-scripts --no-audit --no-fund
       - name: Verify Cloudflare credentials
         run: |
           test -n "$CLOUDFLARE_API_TOKEN"
@@ -83,7 +86,10 @@ jobs:
         working-directory: cloudflare-migration/worker
         run: |
           set -euo pipefail
-          OUTPUT=$(npx --yes wrangler@4.168.0 deploy --config wrangler.production.toml 2>&1)
+          if ! OUTPUT=$(npx --yes wrangler@4.168.0 deploy --config wrangler.production.toml 2>&1); then
+            echo "$OUTPUT"
+            exit 1
+          fi
           echo "$OUTPUT"
           WORKER_URL=$(echo "$OUTPUT" | grep -Eo 'https://[^[:space:]]+workers.dev' | head -n1)
           test -n "$WORKER_URL"
