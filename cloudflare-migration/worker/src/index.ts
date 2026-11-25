@@ -176,7 +176,7 @@ async function authenticate(req: Request, env: Env) {
 }
 async function requireSuperAdmin(req: Request, env: Env) {
   const auth = await authenticate(req, env);
-  if (auth.row.role !== "super_admin" || auth.row.username_key !== "admin@mart") throw new Error("Only the existing Admin@Mart Super Admin account can manage registered accounts.");
+  if (!isRoot(auth.row)) throw new Error("Only the existing Admin@Mart Super Admin account can manage registered accounts.");
   return auth;
 }
 async function authAction(req: Request, env: Env) {
