@@ -1,0 +1,33 @@
+name: Import verified Supabase data into Cloudflare production
+
+on:
+  push:
+    branches:
+      - cloudflare-migration-prep
+    paths:
+      - ".github/workflows/cloudflare-production-db-import.yml"
+      - "cloudflare-migration/scripts/import-production-db.mjs"
+
+permissions:
+  contents: read
+
+jobs:
+  import-production-data:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cloudflare-migration-prep
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install PostgreSQL client
+        run: npm install --no-save pg@8
+      - name: Check non-destructive importer syntax
+        run: node --check cloudflare-migration/scripts/import-production-db.mjs
+      - name: Import source records without deleting production rows
+        run: node cloudflare-migration/scripts/import-production-db.mjs
