@@ -410,7 +410,7 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
     if(op==="select")return true;
     const id=(payload as Record<string,unknown>|null)?.id??filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
     if(id==="maintenance")return root;
-    if(id==="branding")return !!row&&hasAny(perms,["presenter_branding"]);
+    if(id==="branding")return root||!!row&&hasAny(perms,["presenter_branding"]);
     if(id==="display"||id==="display_colors")return !!row&&hasAny(perms,["hub_settings_customization","presenter_settings_customization"]);
     return root;
   }
