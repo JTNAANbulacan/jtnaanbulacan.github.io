@@ -6,6 +6,13 @@
 
 PRAGMA foreign_keys = ON;
 
+CREATE TABLE IF NOT EXISTS church_records (
+  collection TEXT,
+  id TEXT,
+  data TEXT,
+  updated_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS auth_users (
   id TEXT PRIMARY KEY,
   email TEXT,
