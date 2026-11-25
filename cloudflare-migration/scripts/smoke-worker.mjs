@@ -29,6 +29,7 @@ const password = "Smoke-" + randomBytes(16).toString("hex") + "!aA9";
 const username = "staging-smoke-" + randomBytes(5).toString("hex");
 let userId = null;
 let refreshToken = null;
+let accessToken = null;
 const objectPath = "migration-smoke/" + username + ".txt";
 let uploaded = false;
 
@@ -71,6 +72,7 @@ try {
   });
   if (refresh.status !== 200 || !refresh.data.session?.access_token) throw new Error("Refresh token flow failed.");
   token = refresh.data.session.access_token;
+  accessToken = token;
   refreshToken = refresh.data.session.refresh_token;
   console.log("Session refresh: passed");
 
@@ -134,4 +136,3 @@ try {
     await d1("DELETE FROM auth_users WHERE id=?", [userId]).catch(()=>{});
   }
 }
-function loginTokenPlaceholder(){ return ""; }
