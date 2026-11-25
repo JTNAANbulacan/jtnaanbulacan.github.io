@@ -4,7 +4,22 @@
 -- JSON/JSONB and Postgres arrays are stored as JSON text.
 -- This schema is for staging only; it does not create or modify a Cloudflare database.
 
-PRAGMA foreign_keys = ON;\n\nCREATE TABLE IF NOT EXISTS realtime_broadcasts (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  channel TEXT NOT NULL,\n  payload TEXT NOT NULL,\n  created_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS realtime_broadcasts_channel_id_idx ON realtime_broadcasts(channel,id);\nCREATE TABLE IF NOT EXISTS realtime_presence (\n  channel TEXT NOT NULL,\n  user_id TEXT NOT NULL,\n  state TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY(channel,user_id)\n);
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS realtime_broadcasts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  channel TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS realtime_broadcasts_channel_id_idx ON realtime_broadcasts(channel,id);
+CREATE TABLE IF NOT EXISTS realtime_presence (
+  channel TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  state TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(channel,user_id)
+);
 
 CREATE TABLE IF NOT EXISTS church_records (
   collection TEXT,
