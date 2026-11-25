@@ -410,7 +410,8 @@ async function canAccessService(env:Env,userId:string,root:boolean,perms:Set<str
 }
 async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unknown>}|null,table:string,op:string,payload:unknown,filters:{column:string;op:string;value:unknown}[]){
   const row=auth?.row||null, root=!!row&&isRoot(row), perms=permissionsOf(auth?.appMeta||{});
-  if(table==="church_records")return true;
+  // Public church pages may read published records; only the authenticated Super Admin may mutate them.
+  if(table==="church_records")return op==="select"||(root&&["insert","update","delete","upsert"].includes(op));
   if(table==="worship_app_settings"){
     if(op==="select")return true;
     const id=(payload as Record<string,unknown>|null)?.id??filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
@@ -423,7 +424,7 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
   if(table==="worship_accounts")return op==="select"&&root;
   if(table==="worship_auth_settings"||table==="worship_password_reset_audit"||table.startsWith("patch_1_1_backup_"))return root;
   if(table==="worship_songs"){
-    if(op==="select")return root||hasAny(perms,["hub_song_library","hub_add_song","hub_live_session","hub_lyrics_display","hub_chords_view","hub_setlist","presenter_song_presentation"]);
+    if(op==="select")return root||hasAny(perms,["hub_song_library","hub_add_song","hub_live_session","hub_lyrics_display","hub_chords_view","hub_setlist","presenter_song_presentation","presenter_song_library","presenter_add_song","presenter_edit_song","presenter_import_song_pdfs","presenter_edit_song_lyrics","presenter_edit_song_chords","presenter_edit_song_details","presenter_edit_song_sections","presenter_edit_song_rights"]);
     if(op==="insert")return root||hasAny(perms,["hub_add_song","presenter_song_library","presenter_add_song"]);
     if(op==="update")return root||hasAny(perms,["hub_song_library","presenter_song_library","presenter_edit_song","presenter_edit_song_lyrics","presenter_edit_song_chords","presenter_edit_song_details","presenter_edit_song_sections","presenter_edit_song_rights"]);
     if(op==="delete")return root||hasAny(perms,["hub_song_library","presenter_song_library"]);
@@ -444,7 +445,7 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
   }
   if(table==="worship_playlist_songs"){
     const playlistId=String((payload as any)?.playlist_id||filters.find(x=>x.column==="playlist_id"&&x.op==="eq")?.value||"");
-    if(op==="select")return root||!!playlistId&&canAccessService(env,row.user_id,false,perms,playlistId);
+    if(op==="select")return root|| (playlistId?await canAccessService(env,row.user_id,false,perms,playlistId):hasAny(perms,["presenter_service_order","presenter_add_service_date","presenter_edit_service_date","presenter_delete_service_date","presenter_add_service_songs","presenter_arrange_service_songs","presenter_remove_service_songs","presenter_song_presentation","hub_setlist","hub_live_session","hub_lyrics_display","hub_chords_view"]));
     const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
     const actualPlaylist=playlistId||(id?(await env.DB.prepare("SELECT playlist_id FROM worship_playlist_songs WHERE id=?").bind(String(id)).first<{playlist_id:string}>())?.playlist_id:"");
     if(!actualPlaylist)return false;
@@ -468,8 +469,8 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
   }
   if(table==="worship_service_flow"){
     if(op==="select")return root||hasAny(perms,["presenter_song_presentation","presenter_service_flow","presenter_add_service_flow","presenter_edit_service_flow","presenter_delete_service_flow","presenter_upload_service_media","presenter_remove_service_media","presenter_upload_service_documents","presenter_manage_service_pages","presenter_present_service_flow"]);
-    if(op==="insert")return root||hasAny(perms,["presenter_service_flow","presenter_add_service_flow"]);
-    if(op==="update")return root||hasAny(perms,["presenter_service_flow","presenter_add_service_flow","presenter_edit_service_flow","presenter_upload_service_media","presenter_remove_service_media","presenter_upload_service_documents","presenter_manage_service_pages"]);
+    if(op==="insert")return root||hasAny(perms,["presenter_service_flow","presenter_add_service_flow","presenter_add_custom_service_flow"]);
+    if(op==="update")return root||hasAny(perms,["presenter_service_flow","presenter_add_service_flow","presenter_edit_service_flow","presenter_edit_service_flow_title","presenter_upload_service_media","presenter_remove_service_media","presenter_upload_service_documents","presenter_manage_service_pages"]);
     if(op==="delete")return root||hasAny(perms,["presenter_service_flow","presenter_delete_service_flow"]);
   }
   if(table==="worship_playlist_name_options"){
@@ -504,10 +505,16 @@ async function storageAction(req:Request,env:Env,url:URL){
     const body=await req.json() as {bucket?:string;paths?:string[]};
     const bucket=String(body.bucket||"");
     if(!["worship-backdrops","church-branding"].includes(bucket)||!Array.isArray(body.paths))return reply({error:"Invalid storage removal request."},400);
-    const canDelete=isRoot(auth.row)||hasAny(perms,["hub_background_layout","presenter_background_media","presenter_delete_backgrounds","presenter_dedupe_backgrounds","presenter_branding"]);
-    if(!canDelete)return reply({error:"You do not have permission to delete uploaded media."},403);
-    await env.R2.delete(body.paths.map(p=>bucket+"/"+String(p).replace(/^\/+/, "")));
-    return reply({data:body.paths.map(name=>({name})),error:null});
+    const paths=body.paths.map(p=>String(p||"").replace(/^\/+/, ""));
+    if(paths.some(p=>!p||p.split("/").some(part=>part===".."||part===".")))return reply({error:"Invalid storage object path."},400);
+    const allowed=paths.every(path=>{
+      if(bucket==="church-branding")return isRoot(auth.row)||perms.has("presenter_branding");
+      if(path.startsWith("service-flow-media/")||path.startsWith("service-flow/"))return isRoot(auth.row)||hasAny(perms,["presenter_service_flow","presenter_remove_service_media"]);
+      return isRoot(auth.row)||hasAny(perms,["hub_background_layout","presenter_background_media","presenter_delete_backgrounds","presenter_dedupe_backgrounds"]);
+    });
+    if(!allowed)return reply({error:"You do not have permission to delete one or more selected media files."},403);
+    await env.R2.delete(paths.map(p=>bucket+"/"+p));
+    return reply({data:paths.map(name=>({name})),error:null});
   }
   if(parts[2]==="list"&&req.method==="POST")return await storageObjectsQuery(req,env,await req.json() as Record<string,any>);
   if(parts.length<4)return reply({error:"A storage object path is required."},400);
