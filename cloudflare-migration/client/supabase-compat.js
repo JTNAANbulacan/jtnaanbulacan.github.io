@@ -61,7 +61,7 @@ class Channel {
     this.handlers.push({type,filter:filter||{},callback});
     return this;
   }
-  async subscribe(callback){
+  subscribe(callback){
     this.closed=false;this.status="SUBSCRIBED";
     if(typeof BroadcastChannel!=="undefined"){
       this.bc=new BroadcastChannel("jtnaan:"+this.name);
