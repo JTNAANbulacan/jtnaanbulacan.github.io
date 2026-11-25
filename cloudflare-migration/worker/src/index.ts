@@ -715,7 +715,7 @@ export default {
     if (origin && origin !== allowed && origin !== ownOrigin) return reply({ error: "Origin not allowed." }, 403, allowed);
     try {
       const url = new URL(req.url);
-      if (url.pathname === "/health" && req.method === "GET") return reply({status:"ok",service:"jtnaan-cloudflare-api-staging"});
+      if (url.pathname === "/health" && req.method === "GET") return reply({status:"ok",service:"jtnaan-cloudflare-api"});
       if (url.pathname === "/migration-upload" && req.method === "GET") return new Response(MIGRATION_UPLOAD_PAGE,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
       if (url.pathname === "/api/migration/verify-media" && req.method === "POST") return await migrationAction(req,env);
       if (url.pathname.startsWith("/api/storage/")) return await storageAction(req, env, url);
