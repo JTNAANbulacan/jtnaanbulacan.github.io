@@ -1,0 +1,132 @@
+name: Cloudflare migration preflight
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-migration-preflight
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: Read-only source and Cloudflare checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check required secrets are configured
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=0
+          for name in SUPABASE_DB_URL CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              missing=1
+            else
+              echo "Configured: $name"
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::Add the missing secret(s) in Settings > Secrets and variables > Actions. Never put secret values in workflow files or chat."
+            exit 1
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install read-only audit dependency
+        run: npm install --no-save pg@8
+
+      - name: Audit Supabase source counts and security metadata
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          node <<'NODE'
+          const { Client } = require("pg");
+
+          (async () => {
+            const client = new Client({
+              connectionString: process.env.SUPABASE_DB_URL,
+              connectionTimeoutMillis: 15000,
+              query_timeout: 30000,
+              application_name: "JTNAAN-cloudflare-migration-preflight"
+            });
+
+            try {
+              await client.connect();
+              const checks = [
+                ["worship_songs", "public.worship_songs"],
+                ["worship_accounts", "public.worship_accounts"],
+                ["worship_playlists", "public.worship_playlists"],
+                ["worship_playlist_songs", "public.worship_playlist_songs"],
+                ["worship_live_sessions", "public.worship_live_sessions"],
+                ["worship_presentation_assets", "public.worship_presentation_assets"],
+                ["worship_live_state", "public.worship_live_state"],
+                ["worship_service_flow", "public.worship_service_flow"],
+                ["worship_app_settings", "public.worship_app_settings"],
+                ["worship_playlist_name_options", "public.worship_playlist_name_options"],
+                ["worship_auth_settings", "public.worship_auth_settings"],
+                ["worship_password_reset_audit", "public.worship_password_reset_audit"],
+                ["patch_1_1_backup_worship_playlists", "public.patch_1_1_backup_worship_playlists"],
+                ["patch_1_1_backup_worship_playlist_songs", "public.patch_1_1_backup_worship_playlist_songs"],
+                ["church_records", "public.church_records"],
+                ["auth_users", "auth.users"],
+                ["storage_objects", "storage.objects"]
+              ];
+
+              console.log("Connected to source database. Read-only audit follows.");
+              for (const [label, relation] of checks) {
+                const result = await client.query(
+                  "select count(*)::bigint as count from " + relation
+                );
+                console.log(label + ": " + result.rows[0].count);
+              }
+
+              const policies = await client.query(
+                "select schemaname, count(*)::int as count from pg_policies where schemaname in ('public','storage') group by schemaname order by schemaname"
+              );
+              console.log("RLS policy counts:");
+              for (const row of policies.rows) {
+                console.log(row.schemaname + ": " + row.count);
+              }
+
+              const rls = await client.query(
+                "select count(*)::int as total, count(*) filter (where rowsecurity)::int as rls_enabled from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r'"
+              );
+              console.log("Public tables with RLS: " + rls.rows[0].rls_enabled + "/" + rls.rows[0].total);
+
+              const buckets = await client.query(
+                "select bucket_id, count(*)::bigint as objects, coalesce(sum((metadata->>'size')::bigint),0)::bigint as bytes from storage.objects group by bucket_id order by bucket_id"
+              );
+              console.log("Storage bucket inventory:");
+              for (const row of buckets.rows) {
+                console.log(row.bucket_id + ": " + row.objects + " objects; " + row.bytes + " bytes (metadata estimate)");
+              }
+            } finally {
+              await client.end().catch(() => {});
+            }
+          })().catch(error => {
+            console.error("Read-only source audit failed:", error.message);
+            process.exit(1);
+          });
+          NODE
+
+      - name: Verify Cloudflare token and account access (read-only)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx --yes wrangler@4 whoami
+          npx --yes wrangler@4 d1 list --json
+          npx --yes wrangler@4 r2 bucket list
+
+      - name: Report safe completion
+        run: |
+          echo "Preflight completed. No database rows, Cloudflare resources, or production application files were changed."
