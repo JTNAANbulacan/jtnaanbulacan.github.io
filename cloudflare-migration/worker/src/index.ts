@@ -2,7 +2,8 @@ import bcrypt from "bcryptjs";
 import { SignJWT, jwtVerify } from "jose";
 
 interface Env {
-  DB: D1Database;\n  R2?: R2Bucket;
+  DB: D1Database;
+  R2?: R2Bucket;
   JWT_SECRET: string;
   ALLOWED_ORIGIN?: string;
 }
@@ -522,7 +523,8 @@ async function dataAction(req:Request,env:Env){
     return reply({data:rows.map(x=>parseRow(table,x)),error:null});
   }catch(e){return reply({error:e instanceof Error?e.message:"Database request failed."},400);}
 }
-\nexport default {
+
+export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const origin = req.headers.get("Origin") || "";
     const allowed = env.ALLOWED_ORIGIN || "https://jtnaanbulacan.github.io";
@@ -531,7 +533,8 @@ async function dataAction(req:Request,env:Env){
     try {
       const url = new URL(req.url);
       if (req.method !== "POST") return reply({ error: "Method not allowed." }, 405, allowed);
-      if (url.pathname === "/api/auth") return await authAction(req, env);\n      if (url.pathname === "/api/data") return await dataAction(req, env);
+      if (url.pathname === "/api/auth") return await authAction(req, env);
+      if (url.pathname === "/api/data") return await dataAction(req, env);
       if (url.pathname === "/api/access") return await accessAction(req, env);
       return reply({ error: "Not found." }, 404, allowed);
     } catch (error) {
