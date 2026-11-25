@@ -1,4 +1,4 @@
-export const MIGRATION_UPLOAD_PAGE = String.raw\`<!doctype html>
+export const MIGRATION_UPLOAD_PAGE = String.raw`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -143,4 +143,4 @@ progress{width:100%;height:16px;margin-top:14px;accent-color:#a78bfa}.small{font
 })();
 </script>
 </body>
-</html>\`;
+</html>`;
