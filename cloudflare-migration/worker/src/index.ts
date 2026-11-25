@@ -639,6 +639,7 @@ export default {
     if (origin && origin !== allowed) return reply({ error: "Origin not allowed." }, 403, allowed);
     try {
       const url = new URL(req.url);
+      if (url.pathname === "/health" && req.method === "GET") return reply({status:"ok",service:"jtnaan-cloudflare-api-staging"});
       if (url.pathname.startsWith("/api/storage/")) return await storageAction(req, env, url);
       if (url.pathname.startsWith("/api/realtime/")) return await realtimeAction(req, env, url);
       if (req.method !== "POST") return reply({ error: "Method not allowed." }, 405, allowed);
