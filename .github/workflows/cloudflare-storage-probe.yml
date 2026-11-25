@@ -1,0 +1,45 @@
+name: Probe Supabase public media access
+
+on:
+  push:
+    branches:
+      - cloudflare-migration-prep
+    paths:
+      - ".github/workflows/cloudflare-storage-probe.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cloudflare-migration-prep
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install PostgreSQL client
+        run: npm install --no-save pg@8
+      - name: Test one public object without downloading the whole file
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const {Client}=pg;
+          const db=new Client({connectionString:process.env.SUPABASE_DB_URL,ssl:{rejectUnauthorized:false},connectionTimeoutMillis:20000});
+          await db.connect();
+          try {
+            const q=await db.query("select bucket_id,name,metadata->>'mimetype' as mime from storage.objects where bucket_id='church-branding' order by name limit 1");
+            if(!q.rows.length) throw new Error("No church-branding object found in source storage.");
+            const o=q.rows[0];
+            const url='https://uykbhdbtyghdnfhgpctv.supabase.co/storage/v1/object/public/'+o.bucket_id+'/'+o.name.split('/').map(encodeURIComponent).join('/');
+            const response=await fetch(url,{headers:{Range:'bytes=0-1023'}});
+            console.log(JSON.stringify({bucket:o.bucket_id,mime:o.mime,http_status:response.status,content_type:response.headers.get('content-type'),content_range:response.headers.get('content-range')}));
+            const reader=response.body?.getReader();
+            if(reader){await reader.read();await reader.cancel();}
+            if(!response.ok) throw new Error('Public media download probe failed with HTTP '+response.status);
+          } finally { await db.end(); }
+          NODE
