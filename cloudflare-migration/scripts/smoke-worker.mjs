@@ -41,6 +41,11 @@ try {
   const uploadHtml = await uploadPage.text();
   if (!uploadPage.ok || !uploadHtml.includes("JTNAAN Media Migration") || !uploadHtml.includes("webkitdirectory")) throw new Error("Admin media uploader page did not load correctly.");
   console.log("Admin-only media uploader page: passed");
+  for (const route of ["/worship-team-hub/portal/","/worship-team-hub/","/presenter/","/cloudflare-migration/client/supabase-compat.js"]) {
+    const page = await fetch(workerUrl + route);
+    if (!page.ok) throw new Error("Staging app asset failed: " + route + " (HTTP " + page.status + ")");
+  }
+  console.log("Portal, Worship Hub, Presenter and shared adapter static assets: passed");
 
   const registration = await call("/api/auth", {
     method: "POST", headers: { "Content-Type": "application/json" },
