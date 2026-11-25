@@ -998,7 +998,7 @@ $('joinLive').onclick=async()=>{
     if(!current&&!data.song_id&&active){const first=links.find(x=>x.playlist_id===active.id);current=songs.find(x=>x.id===first?.song_id)||null}
     W.sid=null;W.sec=0;wxStop();W.stageRole=role;W.joined=true;W.joinCode=String(code);W.follow=true;W.ann=[];W.tmp={};
     try{localStorage.setItem('wx_live_id',liveId);localStorage.setItem('wx_stage_role',role)}catch(_){}
-    document.body.classList.toggle('wx-no-chords',role==='singer'||!hasPermission('hub_chords_view'));
+    document.body.classList.toggle('wx-no-chords',!hasPermission('hub_chords_view'));
     wxChan();await liveSync();
     if(!W.joined||!live?.is_live)throw new Error('The session was found, but the phone could not stay connected. Please ask the Presenter to create or refresh the six-digit code.');
     W.follow=true;draw();wxPost();wxFollow();wxSay();wxSyncRemoteMetro();
