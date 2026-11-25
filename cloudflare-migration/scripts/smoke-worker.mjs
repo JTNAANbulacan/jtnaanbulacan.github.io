@@ -80,7 +80,7 @@ try {
   if (denied.status !== 403) throw new Error("Member was not correctly denied Super Admin access.");
   console.log("Super Admin boundary: passed");
 
-  const imagePermissions = ["hub_song_library","hub_live_session","hub_setlist","presenter_song_library","presenter_add_song","presenter_edit_song_lyrics","presenter_add_service_date","presenter_edit_service_date","presenter_delete_service_date","presenter_add_service_songs","presenter_arrange_service_songs","presenter_remove_service_songs","presenter_service_order","presenter_add_custom_service_flow","presenter_edit_service_flow_title","presenter_delete_service_flow","presenter_upload_background_images","presenter_upload_background_videos","presenter_delete_backgrounds"];
+  const imagePermissions = ["hub_song_library","hub_live_session","hub_setlist","presenter_song_library","presenter_add_song","presenter_edit_song_lyrics","presenter_add_service_date","presenter_edit_service_date","presenter_delete_service_date","presenter_add_service_songs","presenter_arrange_service_songs","presenter_remove_service_songs","presenter_service_order","presenter_add_custom_service_flow","presenter_edit_service_flow_title","presenter_delete_service_flow","presenter_upload_background_images","presenter_delete_backgrounds"];
   const meta = JSON.stringify({ role:"member", status:"active", must_change_password:false, permissions:imagePermissions, permission_schema_version:2 });
   await d1("UPDATE auth_users SET raw_app_meta_data=? WHERE id=?", [meta, userId]);
   await d1("UPDATE worship_accounts SET sections=? WHERE user_id=?", [JSON.stringify(imagePermissions), userId]);
