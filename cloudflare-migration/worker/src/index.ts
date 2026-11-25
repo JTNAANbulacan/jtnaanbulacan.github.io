@@ -613,17 +613,35 @@ async function dataAction(req:Request,env:Env){
     }else if(op==="insert"||op==="upsert"){
       const records=Array.isArray(payload)?payload:[payload];
       if(!records.length||records.some((x:any)=>!x||typeof x!=="object"||Array.isArray(x)))throw new Error("Invalid insert payload.");
-      for(const record of records){
+      const insertedIds:string[]=[];
+      for(const sourceRecord of records){
+        const record={...sourceRecord};
+        // Supabase supplied these defaults for live sessions. D1 does not, so
+        // preserve the same insert contract for the unchanged Presenter client.
+        if(table==="worship_live_sessions"){
+          if(!record.id)record.id=crypto.randomUUID();
+          if(!record.created_at)record.created_at=now();
+          if(!record.updated_at)record.updated_at=record.created_at;
+          insertedIds.push(String(record.id));
+        }
         const keys=Object.keys(record);
         if(!keys.length)throw new Error("Empty insert payload.");
         const cols=keys.map(k=>safeIdentifier(k,allowed)).join(",");
         const vals=keys.map(()=>"?").join(",");
         const binds=keys.map(k=>JSON_FIELDS[table]?.includes(k)&&typeof record[k]!=="string"?JSON.stringify(record[k]):record[k]);
-        const conflict=op==="upsert"&&body.onConflict?String(body.onConflict).split(",").map((x:string)=>safeIdentifier(x.trim(),allowed)).join(","):null;
         const sql="INSERT "+(op==="upsert"?"OR REPLACE ":"")+"INTO "+safeIdentifier(table,[table])+" ("+cols+") VALUES ("+vals+")";
         await env.DB.prepare(sql).bind(...binds).run();
       }
-      if(body.returning){const result=await env.DB.prepare("SELECT * FROM "+safeIdentifier(table,[table])+" ORDER BY rowid DESC LIMIT "+records.length).all<Record<string,unknown>>();rows=result.results||[];}
+      if(body.returning){
+        if(table==="worship_live_sessions"&&insertedIds.length){
+          const placeholders=insertedIds.map(()=>"?").join(",");
+          const result=await env.DB.prepare("SELECT * FROM worship_live_sessions WHERE id IN ("+placeholders+")").bind(...insertedIds).all<Record<string,unknown>>();
+          rows=result.results||[];
+        }else{
+          const result=await env.DB.prepare("SELECT * FROM "+safeIdentifier(table,[table])+" ORDER BY rowid DESC LIMIT "+records.length).all<Record<string,unknown>>();
+          rows=result.results||[];
+        }
+      }
     }else if(op==="update"){
       if(!payload||typeof payload!=="object"||Array.isArray(payload))throw new Error("Invalid update payload.");
       const keys=Object.keys(payload);if(!keys.length)throw new Error("Empty update payload.");
