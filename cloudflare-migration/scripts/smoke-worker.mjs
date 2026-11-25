@@ -51,7 +51,7 @@ try {
   if (login.status !== 200 || !login.data.session?.access_token) throw new Error("Synthetic login failed: " + (login.data.error || login.status));
   userId = login.data.user.id;
   refreshToken = login.data.session.refresh_token;
-  let token = login.data.session.access_token;
+  let token = login.data.session.access_token;\n  accessToken = token;
   console.log("Bcrypt password verification and login: passed");
 
   const denied = await call("/api/access", {
@@ -124,7 +124,7 @@ try {
 } finally {
   if (uploaded) {
     await call("/api/storage/remove", {
-      method:"POST", headers:{ "Content-Type":"application/json", Authorization:"Bearer "+(loginTokenPlaceholder()) },
+      method:"POST", headers:{ "Content-Type":"application/json", Authorization:"Bearer "+accessToken },
       body:JSON.stringify({bucket:"worship-backdrops",paths:[objectPath]})
     }).catch(()=>{});
   }
