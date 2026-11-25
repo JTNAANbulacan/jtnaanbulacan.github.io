@@ -164,7 +164,7 @@ async function issueSession(env: Env, row: AuthRow, appMeta: Record<string, unkn
   await env.DB.prepare("INSERT INTO auth_refresh_sessions (id,user_id,token_hash,expires_at,created_at) VALUES (?,?,?,?,?)")
     .bind(crypto.randomUUID(), row.user_id, refreshHash, new Date(Date.now() + 30 * 86400000).toISOString(), created).run();
   return { access_token: access, refresh_token: refresh, token_type: "bearer", expires_in: 900,
-    expires_at: issued + 900, user: userObject(row, appMeta, userMeta) };
+    expires_at: issued + 900, user: userObject(row, effectiveAppMeta, { ...userMeta, username: userMeta.username || row.username }) };
 }
 async function authenticate(req: Request, env: Env) {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
