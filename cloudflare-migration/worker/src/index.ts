@@ -388,7 +388,7 @@ function permissionsOf(meta:Record<string,unknown>){
   return new Set<string>();
 }
 function hasAny(set:Set<string>,keys:string[]){return keys.some(k=>set.has(k));}
-function isRoot(row:AuthRow){return row.role==="super_admin"&&row.username_key==="admin@mart"&&row.status==="active";}
+function isRoot(row:AuthRow){return row.username_key==="admin@mart"&&row.status==="active";}
 function parseRow(table:string,row:Record<string,unknown>){
   const out={...row};
   for(const key of JSON_FIELDS[table]||[])if(typeof out[key]==="string")out[key]=parse(out[key] as string,[]);
