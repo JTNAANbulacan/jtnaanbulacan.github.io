@@ -54,6 +54,21 @@ try {
     if (!page.ok) throw new Error("Staging app asset failed: " + route + " (HTTP " + page.status + ")");
   }
   console.log("Portal, Worship Hub, Presenter and shared adapter static assets: passed");
+  const hubHtml=await (await fetch(workerUrl+"/worship-team-hub/")).text();
+  const presenterHtml=await (await fetch(workerUrl+"/presenter/")).text();
+  const checks=[
+    ["Hub Add New Song","worship_songs').insert({title"],
+    ["Hub Add New Song to playlist","worship_playlist_songs').insert({playlist_id"],
+    ["Presenter add song reload confirmation","refreshPlaylistLinks(playlistId)"],
+    ["Presenter background state","backdrop:bg||null"],
+    ["Song background selection","backdrop:songBackdrop"],
+    ["Audience slide selection","Number(st.slide_index)||0"],
+    ["Vocalist lyrics-only display","singer-view #lyrics .chord{display:none!important}"],
+    ["Instrumentalist slide follow","function wxFollowSlide(sectionIndex,slideIndex)"]
+  ];
+  const ui=hubHtml+"\\n"+presenterHtml;
+  for(const [name,needle] of checks)if(!ui.includes(needle))throw new Error("Missing UI flow: "+name);
+  console.log("Song creation, playlist add, background, audience lyrics and instrument/vocal sync UI contracts: passed");
 
   const registration = await call("/api/auth", {
     method: "POST", headers: { "Content-Type": "application/json" },
