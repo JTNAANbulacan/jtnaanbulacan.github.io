@@ -979,6 +979,7 @@ $('claim').onclick=async()=>{if(!user)return alert('Please log in first.');try{c
 $('newCode').onclick=async()=>{if(!ctl()||!live?.is_live)return;try{const code=await makeJoinCode();await wxCtl({session_code:code})}catch(e){alert(e.message)}};
 $('joinLive').onclick=async()=>{
  if(!user)return alert('Please log in first.');
+ const audioUnlock=wxEnableJoinAudio(false);
  const entered=prompt('Enter the 6-digit code for the team session you want to join:');
  if(entered===null)return;
  const code=entered.trim();
@@ -1001,7 +1002,7 @@ $('joinLive').onclick=async()=>{
     document.body.classList.toggle('wx-no-chords',!hasPermission('hub_chords_view'));
     wxChan();await liveSync();
     if(!W.joined||!live?.is_live)throw new Error('The session was found, but the phone could not stay connected. Please ask the Presenter to create or refresh the six-digit code.');
-    W.follow=true;draw();wxPost();wxFollow();wxSay();wxSyncRemoteMetro();
+    await audioUnlock.catch(()=>false);W.follow=true;draw();wxPost();wxFollow();wxSay();wxSyncRemoteMetro();
     document.body.classList.add('member-session-controls','member-live-view');
     $('appChooser').classList.add('hidden');$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('workspaceRibbon').classList.add('hidden');$('switchWorkspace').classList.add('hidden');
     $('status').textContent='Following live session · '+(role==='singer'?'Vocalist · lyrics only':'Instrumentalist · chords + lyrics');
