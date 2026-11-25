@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - cloudflare-migration-prep
-      - repair/cloudflare-functional-audit-2026-11-25
     paths:
       - ".github/workflows/cloudflare-staging-smoke.yml"
       - "cloudflare-migration/scripts/smoke-worker.mjs"
