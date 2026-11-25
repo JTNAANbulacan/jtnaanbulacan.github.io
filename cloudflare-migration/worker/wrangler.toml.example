@@ -1,0 +1,13 @@
+name = "jtnaan-cloudflare-api-staging"
+main = "src/index.ts"
+compatibility_date = "2026-11-25"
+
+# Staging configuration only. Bind a newly created STAGING D1 database before deployment.
+# Never point this worker at production data during initial testing.
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "jtnaan-staging"
+# database_id = "REPLACE_WITH_STAGING_DATABASE_ID"
+
+[vars]
+ALLOWED_ORIGIN = "https://jtnaanbulacan.github.io"
