@@ -37,6 +37,10 @@ try {
   const health = await call("/health");
   if (health.status !== 200 || health.data.status !== "ok") throw new Error("Worker health check failed.");
   console.log("Worker health: passed");
+  const uploadPage = await fetch(workerUrl + "/migration-upload");
+  const uploadHtml = await uploadPage.text();
+  if (!uploadPage.ok || !uploadHtml.includes("JTNAAN Media Migration") || !uploadHtml.includes("webkitdirectory")) throw new Error("Admin media uploader page did not load correctly.");
+  console.log("Admin-only media uploader page: passed");
 
   const registration = await call("/api/auth", {
     method: "POST", headers: { "Content-Type": "application/json" },
