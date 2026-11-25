@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b1024">
-<link rel="icon" href="https://jtnaan-cloudflare-api-staging.raldmcihomes01.workers.dev/api/storage/church-branding/church-logo.jpg">
+<link rel="icon" href="https://jtnaan-cloudflare-api.raldmcihomes01.workers.dev/api/storage/church-branding/church-logo.jpg">
 <link rel="apple-touch-icon" href="../worship-team-hub-icon.webp">
 <link rel="manifest" href="./manifest.webmanifest">
 <title>JTNAAN Worship Team Hub</title>
@@ -34,7 +34,7 @@ body.light{color-scheme:light;--bg:#f2f4f9;--sidebar:#fff;--panel:#fff;--panel2:
 <body>
 <section id="authScreen" class="auth-screen">
  <div class="auth-card">
-  <div class="brand"><img id="authLogo" alt="JTNAAN logo" src="https://jtnaan-cloudflare-api-staging.raldmcihomes01.workers.dev/api/storage/church-branding/church-logo.jpg" onerror="this.hidden=true"><div><strong>JTNAAN Worship Team Hub</strong><small>One team · One workspace</small></div></div>
+  <div class="brand"><img id="authLogo" alt="JTNAAN logo" src="https://jtnaan-cloudflare-api.raldmcihomes01.workers.dev/api/storage/church-branding/church-logo.jpg" onerror="this.hidden=true"><div><strong>JTNAAN Worship Team Hub</strong><small>One team · One workspace</small></div></div>
   <div class="eyebrow">Welcome back</div><h1>Worship together. Work in sync.</h1><p class="muted">Sign in with your existing JTNAAN Worship Team account. Your current password and account remain unchanged.</p>
   <div class="field"><label for="username">Username</label><input id="username" autocomplete="username" placeholder="Your username"></div>
   <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Your password"></div>
@@ -44,7 +44,7 @@ body.light{color-scheme:light;--bg:#f2f4f9;--sidebar:#fff;--panel:#fff;--panel2:
 </section>
 <div id="appShell" class="app-shell" hidden>
  <aside class="sidebar">
-  <div class="side-brand"><img id="sideLogo" alt="JTNAAN logo" src="https://jtnaan-cloudflare-api-staging.raldmcihomes01.workers.dev/api/storage/church-branding/church-logo.jpg" onerror="this.hidden=true"><div><strong>JTNAAN</strong><span>Worship Team Hub</span></div></div>
+  <div class="side-brand"><img id="sideLogo" alt="JTNAAN logo" src="https://jtnaan-cloudflare-api.raldmcihomes01.workers.dev/api/storage/church-branding/church-logo.jpg" onerror="this.hidden=true"><div><strong>JTNAAN</strong><span>Worship Team Hub</span></div></div>
   <nav class="nav" aria-label="Main navigation">
    <button class="active" data-view="home"><span class="ico">⌂</span>Home</button>
    <button id="liveNav" data-view="live"><span class="ico">♫</span>Live Session</button>
@@ -61,7 +61,7 @@ body.light{color-scheme:light;--bg:#f2f4f9;--sidebar:#fff;--panel:#fff;--panel2:
   <main class="content">
    <section id="homeView" class="view active">
     <div class="welcome-row"><div><div class="eyebrow">Home dashboard</div><h1>Welcome, <span id="welcomeName">Worship Team</span></h1><p>Your JTNAAN worship workspace brings the music team and presentation team together while keeping their live working environments separate.</p></div><button class="primary" id="homeLiveButton">Open Live Session&nbsp; ↗</button></div>
-    <a href="/worship-team-hub/install/" class="content-card" style="display:flex;align-items:center;justify-content:space-between;gap:16px;margin:18px 0;text-decoration:none;border:1px solid var(--gold);background:linear-gradient(120deg,#1b2948,#171d38);color:var(--text)"><span style="display:flex;align-items:center;gap:14px"><img src="https://jtnaan-cloudflare-api-staging.raldmcihomes01.workers.dev/api/storage/church-branding/church-logo.jpg" alt="JTNAAN logo" style="width:48px;height:48px;object-fit:contain;border-radius:50%;background:#fff"><span><strong style="display:block">Install JTNAAN &amp; View Tutorials</strong><span class="muted">Device installation steps, learning guides and upcoming offline/update information</span></span></span><span aria-hidden="true" style="font-size:22px;color:var(--gold)">↗</span></a>
+    <a href="/worship-team-hub/install/" class="content-card" style="display:flex;align-items:center;justify-content:space-between;gap:16px;margin:18px 0;text-decoration:none;border:1px solid var(--gold);background:linear-gradient(120deg,#1b2948,#171d38);color:var(--text)"><span style="display:flex;align-items:center;gap:14px"><img src="https://jtnaan-cloudflare-api.raldmcihomes01.workers.dev/api/storage/church-branding/church-logo.jpg" alt="JTNAAN logo" style="width:48px;height:48px;object-fit:contain;border-radius:50%;background:#fff"><span><strong style="display:block">Install JTNAAN &amp; View Tutorials</strong><span class="muted">Device installation steps, learning guides and upcoming offline/update information</span></span></span><span aria-hidden="true" style="font-size:22px;color:var(--gold)">↗</span></a>
     <div class="hero"><div class="eyebrow">About this app</div><h2>One shared home for the people who lead worship and serve behind the scenes.</h2><p>JTNAAN Worship Team Hub combines your existing Worship Hub and Presenter under one sign-in. Songs, setlists, chords, lyrics, presentation media and live session tools continue to use the existing shared system.</p></div>
     <div class="section-heading"><div><h2>What the app can do</h2><p>Purpose-built tools for each part of the worship team.</p></div></div>
     <div class="info-grid">
@@ -146,7 +146,7 @@ body.light{color-scheme:light;--bg:#f2f4f9;--sidebar:#fff;--panel:#fff;--panel2:
 </section>
 <script type="module">
 import{createClient}from'../../cloudflare-migration/client/supabase-compat.js';
-const db=createClient('https://jtnaan-cloudflare-api-staging.raldmcihomes01.workers.dev','jtnaan-staging');
+const db=createClient('https://jtnaan-cloudflare-api.raldmcihomes01.workers.dev','jtnaan-staging');
 const $=id=>document.getElementById(id);
 const PERMISSIONS=[
  {group:'Worship Hub',items:[['hub_live_session','Live Session'],['hub_song_library','Song Library'],['hub_add_song','Add New Song'],['hub_lyrics_display','Lyrics Display'],['hub_setlist','Setlist'],['hub_chords_view','Chords View'],['hub_instrument_tuner','Instrument Tuner'],['hub_countdown_timer','Countdown Timer'],['hub_background_layout','Background & Layout'],['hub_settings_customization','Settings & Customization']]},
