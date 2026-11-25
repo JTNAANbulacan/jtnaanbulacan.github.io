@@ -152,8 +152,11 @@ function userObject(row: AuthRow | Account, appMeta?: Record<string, unknown>, u
     created_at: row.created_at, last_sign_in_at: row.last_sign_in_at };
 }
 async function issueSession(env: Env, row: AuthRow, appMeta: Record<string, unknown>, userMeta: Record<string, unknown>) {
+  // The account table is the authoritative role source. Older migrated Admin@Mart
+  // rows may have stale/missing app metadata; normalize every fresh/refresh session.
+  const effectiveAppMeta = { ...appMeta, role: isRoot(row) ? "super_admin" : row.role, status: row.status };
   const issued = Math.floor(Date.now() / 1000);
-  const access = await new SignJWT({ role: "authenticated", app_metadata: appMeta, user_metadata: userMeta })
+  const access = await new SignJWT({ role: "authenticated", app_metadata: effectiveAppMeta, user_metadata: { ...userMeta, username: userMeta.username || row.username } })
     .setProtectedHeader({ alg: "HS256" }).setSubject(row.user_id).setIssuedAt(issued).setExpirationTime("15m").sign(secret(env));
   const refresh = crypto.randomUUID() + "." + crypto.randomUUID();
   const refreshHash = await digest(refresh);
