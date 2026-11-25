@@ -521,10 +521,12 @@ async function storageAction(req:Request,env:Env,url:URL){
   }
   return reply({error:"Method not allowed."},405);
 }
-\nasync function dataAction(req:Request,env:Env){
+
+async function dataAction(req:Request,env:Env){
   const body=await req.json() as Record<string,any>;
   const schema=String(body.schema||"public"),table=String(body.table||""),op=String(body.operation||"select");
-  if(schema==="storage"&&table==="objects"&&op==="select")return await storageObjectsQuery(env,body);\n  const allowed=TABLES[table];
+  if(schema==="storage"&&table==="objects"&&op==="select")return await storageObjectsQuery(env,body);
+  const allowed=TABLES[table];
   if(schema!=="public"||!allowed)return reply({error:"Unsupported table or schema."},400);
   if(!["select","insert","update","delete","upsert"].includes(op))return reply({error:"Unsupported operation."},400);
   let auth:null|{row:AuthRow;appMeta:Record<string,unknown>}=null;
@@ -587,7 +589,8 @@ export default {
     if (origin && origin !== allowed) return reply({ error: "Origin not allowed." }, 403, allowed);
     try {
       const url = new URL(req.url);
-      if (url.pathname.startsWith("/api/storage/")) return await storageAction(req, env, url);\n      if (req.method !== "POST") return reply({ error: "Method not allowed." }, 405, allowed);
+      if (url.pathname.startsWith("/api/storage/")) return await storageAction(req, env, url);
+      if (req.method !== "POST") return reply({ error: "Method not allowed." }, 405, allowed);
       if (url.pathname === "/api/auth") return await authAction(req, env);
       if (url.pathname === "/api/data") return await dataAction(req, env);
       if (url.pathname === "/api/access") return await accessAction(req, env);
