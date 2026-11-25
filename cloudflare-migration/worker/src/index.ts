@@ -504,7 +504,7 @@ async function storageAction(req:Request,env:Env,url:URL){
     const auth=await authenticate(req,env),perms=permissionsOf(auth.appMeta);
     const body=await req.json() as {bucket?:string;paths?:string[]};
     const bucket=String(body.bucket||"");
-    if(!["worship-backdrops","church-branding"].includes(bucket)||!Array.isArray(body.paths))return reply({error:"Invalid storage removal request."},400);
+    if(!["worship-backdrops","church-branding"].includes(bucket)||!Array.isArray(body.paths)||!body.paths.length||body.paths.length>500)return reply({error:"Invalid storage removal request."},400);
     const paths=body.paths.map(p=>String(p||"").replace(/^\/+/, ""));
     if(paths.some(p=>!p||p.split("/").some(part=>part===".."||part===".")))return reply({error:"Invalid storage object path."},400);
     const allowed=paths.every(path=>{
