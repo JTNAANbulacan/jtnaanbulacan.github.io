@@ -78,5 +78,5 @@ jobs:
           set -euo pipefail
           curl -fsS https://jtnaan-cloudflare-api.raldmcihomes01.workers.dev/health
           PORTAL=$(curl -fsS https://jtnaan-cloudflare-api.raldmcihomes01.workers.dev/worship-team-hub/portal/)
-          printf '%s' "$PORTAL" | grep -q 'JTNAAN'
+          [[ "$PORTAL" == *JTNAAN* ]]
           echo "Production app assets are deployed. GitHub Pages cutover is a separate step."
