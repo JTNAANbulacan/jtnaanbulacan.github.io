@@ -580,6 +580,16 @@ async function dataAction(req:Request,env:Env){
       else if(f.op==="is"&&value===null)filterSql.push(col+" IS NULL");
       else{const opMap:Record<string,string>={eq:"=",neq:"<>",gt:">",gte:">=",lt:"<",lte:"<="};const sqlOp=opMap[f.op];if(!sqlOp)throw new Error("Unsupported filter operator.");filterSql.push(col+" "+sqlOp+" ?");values.push(value);}
     }
+    if(op==="select"&&auth&&!isRoot(auth.row)){
+      if(table==="worship_playlists"){
+        filterSql.push("(created_by=? OR id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1))");
+        values.push(auth.row.user_id);
+      }
+      if(table==="worship_playlist_songs"){
+        filterSql.push("(playlist_id IN (SELECT id FROM worship_playlists WHERE created_by=?) OR playlist_id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1))");
+        values.push(auth.row.user_id);
+      }
+    }
     const where=filterSql.length?" WHERE "+filterSql.join(" AND "):"";
     let rows:Record<string,unknown>[]=[];
     if(op==="select"){
