@@ -206,6 +206,19 @@ CREATE TABLE IF NOT EXISTS worship_password_reset_audit (
   created_at TEXT NOT NULL
 );
 
+
+CREATE TABLE IF NOT EXISTS migration_storage_manifest (
+  bucket_id TEXT NOT NULL,
+  object_name TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL DEFAULT 0,
+  mime_type TEXT,
+  etag TEXT,
+  last_modified TEXT,
+  transferred INTEGER NOT NULL DEFAULT 0,
+  checksum TEXT,
+  PRIMARY KEY(bucket_id,object_name)
+);
+
 -- Patch 1.1 recovery tables are retained as data, not discarded.
 CREATE TABLE IF NOT EXISTS patch_1_1_backup_worship_playlists (
   id TEXT PRIMARY KEY,
