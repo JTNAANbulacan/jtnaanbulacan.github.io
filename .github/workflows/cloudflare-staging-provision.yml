@@ -1,7 +1,11 @@
 name: Provision JTNAAN Cloudflare staging
 
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - cloudflare-migration-prep
+    paths:
+      - ".github/workflows/cloudflare-staging-provision.yml"
 
 permissions:
   contents: read
