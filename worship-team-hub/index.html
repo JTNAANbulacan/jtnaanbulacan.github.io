@@ -939,10 +939,33 @@ async function liveSync(snapshot=null){if(!live?.id)return;let data=snapshot;if(
  if(data.updated_at&&live.updated_at&&Date.parse(data.updated_at)<Date.parse(live.updated_at))return;
  const pv=live;live=data;if(!data.is_live){W.joined=false;W.joinCode=null;W.follow=false;W.ann=[];W.tmp={};W.annOk=0}else if(W.joined&&String(W.joinCode??'').trim()!==String(data.session_code??'').trim()){W.joined=false;W.joinCode=null;W.follow=false}if(!ctl())W.annOk=0;try{localStorage.setItem('wx_live_id',live.id)}catch(_){}
  if(String(data.playlist_id||'')!==String(pv?.playlist_id||''))active=lists.find(x=>String(x.id)===String(data.playlist_id))||active;
- if(data.song_id!==pv?.song_id){const s=data.song_id?songs.find(x=>x.id===data.song_id):null;if(data.song_id&&!s){await load();return}current=s;W.sid=null;W.sec=0;wxStop();window.scrollTo({top:0,behavior:'auto'});}
+ if(data.song_id!==pv?.song_id){const s=data.song_id?songs.find(x=>x.id===data.song_id):null;if(data.song_id&&!s){await load();return}current=s;W.sid=null;W.sec=0;W.followSlide=-1;wxStop();window.scrollTo({top:0,behavior:'auto'});}
  listsDraw();draw();if(W.follow){wxFollow();if(W.joined&&data.song_id!==pv?.song_id)wxSay()}wxSyncRemoteMetro()}
 function wxPos(){const y=window.scrollY+90;let s=0,fr=0;document.querySelectorAll('.sw').forEach((e,i)=>{const t=e.getBoundingClientRect().top+window.scrollY;if(t<=y){s=i;fr=Math.min(1,Math.max(0,(y-t)/Math.max(1,e.offsetHeight)))}});return s*1000+Math.round(fr*999)}
-function wxFollow(){if((ctl()&&!WX_DISPLAY&&!WX_JOIN_CODE)||!W.follow||!live)return;const idx=Math.max(0,Number(wxPresentationState().section_index)||0);if(idx!==W.sec){W.sec=idx;wxMark(true);wxSay()}}
+function wxFollowSlide(sectionIndex,slideIndex){
+ const section=$('sw'+sectionIndex);if(!section)return;
+ // Match the audience's two-readable-lyric-lines-per-slide calculation,
+ // while keeping the original chord/lyric rows intact for instrumentalists.
+ const rows=[...section.children].filter(el=>{
+  if(!el.matches('.ln,.tx'))return false;
+  if(el.matches('.ln'))return [...el.querySelectorAll('.tx')].some(tx=>tx.textContent.trim());
+  return !!el.textContent.trim();
+ });
+ const target=rows[Math.max(0,slideIndex)*2];
+ if(!target)return;
+ requestAnimationFrame(()=>{
+  const anchorBottom=wxWorkspaceAnchorBottom();
+  const top=target.getBoundingClientRect().top+window.scrollY-anchorBottom-16;
+  window.scrollTo({top:Math.max(0,top),behavior:'smooth'});
+ });
+}
+function wxFollow(){
+ if((ctl()&&!WX_DISPLAY&&!WX_JOIN_CODE)||!W.follow||!live)return;
+ const st=wxPresentationState(),idx=Math.max(0,Number(st.section_index)||0),slide=Math.max(0,Number(st.slide_index)||0);
+ const sectionChanged=idx!==W.sec,slideChanged=slide!==Number(W.followSlide??-1);
+ if(sectionChanged){W.sec=idx;W.followSlide=slide;wxMark(true);wxSay();wxFollowSlide(idx,slide);return}
+ if(slideChanged){W.followSlide=slide;wxFollowSlide(idx,slide)}
+}
 setInterval(()=>{if(user&&(W.follow||WX_MONITOR||WX_DISPLAY)&&live?.is_live)liveSync()},2500);
 
 /* Mobile pull-to-refresh: only starts at the top edge, so normal song scrolling is untouched. */
