@@ -70,7 +70,7 @@ class Channel {
     if(this.handlers.some(h=>h.type==="postgres_changes"))this.poll();
     if(this.handlers.some(h=>h.type==="presence"))this.presencePoll();
     if(this.handlers.some(h=>h.type==="broadcast"))this.broadcastPoll();
-    callback?.("SUBSCRIBED");
+    Promise.resolve().then(()=>callback?.("SUBSCRIBED"));
     return this;
   }
   dispatchBroadcast(payload){
