@@ -93,6 +93,35 @@ try {
   if (songs.status !== 200 || !Array.isArray(songs.data.data) || songs.data.data.length !== 1) throw new Error("Authorized song-library read failed.");
   console.log("D1 data API and permission-gated song read: passed");
 
+  const startedAt = new Date().toISOString();
+  const createdSession = await call("/api/data", {
+    method:"POST", headers:{ "Content-Type":"application/json", Authorization:"Bearer "+token },
+    body:JSON.stringify({schema:"public",table:"worship_live_sessions",operation:"insert",payload:{
+      controller_user_id:userId,updated_by:userId,is_live:true,session_code:"SMK"+randomBytes(4).toString("hex").toUpperCase(),
+      scroll_position:0,annotations:[],song_index:0,transpose:0,
+      presentation_state:{session_timer_started_at:startedAt}
+    },returning:true})
+  });
+  const sessionRow = createdSession.data?.data?.[0];
+  if(createdSession.status!==200||!sessionRow?.id||!sessionRow?.created_at||sessionRow.controller_user_id!==userId||!sessionRow.is_live)
+    throw new Error("Live session creation/default values failed: "+(createdSession.data?.error||createdSession.status));
+  const endedAt = new Date().toISOString();
+  const endedSession = await call("/api/data", {
+    method:"POST", headers:{ "Content-Type":"application/json", Authorization:"Bearer "+token },
+    body:JSON.stringify({schema:"public",table:"worship_live_sessions",operation:"update",filters:[{column:"id",op:"eq",value:sessionRow.id}],payload:{
+      is_live:false,controller_user_id:null,updated_by:userId,updated_at:endedAt,
+      presentation_state:{session_timer_started_at:startedAt,session_timer_ended_at:endedAt}
+    }})
+  });
+  if(endedSession.status!==200)throw new Error("Live session end update failed: "+(endedSession.data?.error||endedSession.status));
+  const endedCheck=await call("/api/data", {
+    method:"POST",headers:{ "Content-Type":"application/json",Authorization:"Bearer "+token },
+    body:JSON.stringify({schema:"public",table:"worship_live_sessions",operation:"select",columns:"id,is_live",filters:[{column:"id",op:"eq",value:sessionRow.id}],limit:1})
+  });
+  if(endedCheck.status!==200||endedCheck.data.data?.[0]?.is_live!==false)throw new Error("Live session end state did not persist.");
+  await d1("DELETE FROM worship_live_sessions WHERE id=?", [sessionRow.id]);
+  console.log("Live session create, generated ID/timestamps, and end-session update: passed");
+
   const upload = await call("/api/storage/worship-backdrops/" + objectPath.split("/").map(encodeURIComponent).join("/"), {
     method: "PUT",
     headers: { Authorization:"Bearer "+token, "X-Content-Type":"text/plain", "X-Upsert":"false" },
