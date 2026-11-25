@@ -89,6 +89,6 @@ jobs:
           WORKER_URL: ${{ steps.deploy.outputs.worker_url }}
         run: |
           set -euo pipefail
-          curl -fsS "$WORKER_URL/health"
+          curl --fail --silent --show-error --retry 8 --retry-all-errors --retry-delay 5 --retry-max-time 90 "$WORKER_URL/health"
       - name: Run isolated staging end-to-end smoke tests
         run: node cloudflare-migration/scripts/smoke-worker.mjs
