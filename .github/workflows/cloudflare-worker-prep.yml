@@ -24,6 +24,8 @@ jobs:
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Syntax-check browser compatibility adapter
         run: node --check cloudflare-migration/client/supabase-compat.js
+      - name: Syntax-check and scan all three migrated app entry points
+        run: node cloudflare-migration/scripts/check-apps.mjs
       - name: Type-check Worker
         working-directory: cloudflare-migration/worker
         run: npm run typecheck
