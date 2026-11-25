@@ -520,8 +520,8 @@ body{height:100vh;height:100dvh;display:flex;flex-direction:column}
 <p class="hint">Imported songs start with rights status “Unverified”. Only mark a song Public Domain or select another license when that license actually covers its lyrics, translation, melody, and chord arrangement. PDFs with scanned images and no selectable text may need OCR before they can be imported.</p>
 </div></div>
 <script type="module">
-import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.1';
-const db=createClient('https://uykbhdbtyghdnfhgpctv.supabase.co','sb_publishable_caMA2wvJb-jUh36Loqz8XQ_2h-oUYFk');
+import{createClient}from'../cloudflare-migration/client/supabase-compat.js';
+const db=createClient('https://jtnaan-cloudflare-api-staging.raldmcihomes01.workers.dev','jtnaan-staging');
 const PORTAL_EMBED=new URLSearchParams(location.search).has('portal_embed');
 const $=id=>document.getElementById(id);
 function confirmCenter(message,title='Please confirm',actionLabel='Delete'){
