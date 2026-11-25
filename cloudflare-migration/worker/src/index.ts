@@ -125,7 +125,7 @@ const parse = <T>(s: string | null | undefined, fallback: T): T => { try { retur
 const now = () => new Date().toISOString();
 const reply = (body: unknown, status = 200, origin = "https://jtnaanbulacan.github.io") => new Response(JSON.stringify(body), {
   status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store",
-    "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "authorization, content-type",
+    "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "authorization, content-type, x-content-type, x-upsert",
     "Access-Control-Allow-Methods": "POST, GET, PUT, OPTIONS", "Vary": "Origin" }
 });
 const digest = async (value: string) => {
