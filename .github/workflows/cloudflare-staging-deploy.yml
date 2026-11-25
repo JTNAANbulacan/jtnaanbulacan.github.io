@@ -89,3 +89,5 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsS "$WORKER_URL/health"
+      - name: Run isolated staging end-to-end smoke tests
+        run: node cloudflare-migration/scripts/smoke-worker.mjs
