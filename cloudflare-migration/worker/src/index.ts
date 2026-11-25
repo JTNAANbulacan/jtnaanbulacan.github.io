@@ -123,7 +123,7 @@ const norm = (s: string) => s.trim().toLowerCase();
 const validUsername = (s: string) => s.length >= 3 && s.length <= 32 && /^[a-zA-Z0-9_@.-]+$/.test(s) && !s.startsWith(".") && !s.endsWith(".");
 const parse = <T>(s: string | null | undefined, fallback: T): T => { try { return s ? JSON.parse(s) as T : fallback; } catch { return fallback; } };
 const now = () => new Date().toISOString();
-const reply = (body: unknown, status = 200, origin = "https://jtnaanbulacan.github.io") => new Response(JSON.stringify(body), {
+const reply = (body: unknown, status = 200, origin = "https://jtnaanbulacan.github.io") => new Response(status === 204 ? null : JSON.stringify(body), {
   status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store",
     "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "authorization, content-type, x-content-type, x-upsert",
     "Access-Control-Allow-Methods": "POST, GET, PUT, OPTIONS", "Vary": "Origin" }
