@@ -1,7 +1,13 @@
 import bcrypt from "bcryptjs";
 import { SignJWT, jwtVerify } from "jose";
 
-interface R2Bucket {\n  put(key:string,value:ReadableStream|ArrayBuffer|ArrayBufferView|string,options?:Record<string,unknown>):Promise<unknown>;\n  get(key:string):Promise<{body:ReadableStream;httpMetadata?:Record<string,string>}|null>;\n  delete(keys:string|string[]):Promise<void>;\n  list(options?:Record<string,unknown>):Promise<{objects:Array<{key:string;size:number;uploaded:Date}>;truncated:boolean;cursor?:string}>;\n}\ninterface Env {
+interface R2Bucket {
+  put(key:string,value:ReadableStream|ArrayBuffer|ArrayBufferView|string,options?:Record<string,unknown>):Promise<unknown>;
+  get(key:string):Promise<{body:ReadableStream;httpMetadata?:Record<string,string>}|null>;
+  delete(keys:string|string[]):Promise<void>;
+  list(options?:Record<string,unknown>):Promise<{objects:Array<{key:string;size:number;uploaded:Date}>;truncated:boolean;cursor?:string}>;
+}
+interface Env {
   DB: D1Database;
   R2?: R2Bucket;
   JWT_SECRET: string;
