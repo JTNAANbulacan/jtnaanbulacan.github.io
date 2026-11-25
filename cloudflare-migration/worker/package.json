@@ -1,0 +1,16 @@
+{
+  "name": "jtnaan-cloudflare-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "bcryptjs": "2.4.3",
+    "jose": "5.9.6"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "4.20261125.0",
+    "typescript": "5.7.3"
+  }
+}
