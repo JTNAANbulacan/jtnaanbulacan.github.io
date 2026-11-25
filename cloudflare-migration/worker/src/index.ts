@@ -267,7 +267,9 @@ async function authAction(req: Request, env: Env) {
   }
   if (action === "profile") {
     const caller = await authenticate(req, env);
-    const extraMeta = body.userMetadata && typeof body.userMetadata === "object" ? body.userMetadata as Record<string,unknown> : {};\n    const nickname = body.nickname === undefined && extraMeta.nickname === undefined ? undefined : String(body.nickname ?? extraMeta.nickname ?? "").trim();\n    if (typeof extraMeta.tutorial_completed === "boolean") caller.userMeta.tutorial_completed = extraMeta.tutorial_completed;
+    const extraMeta = body.userMetadata && typeof body.userMetadata === "object" ? body.userMetadata as Record<string,unknown> : {};
+    const nickname = body.nickname === undefined && extraMeta.nickname === undefined ? undefined : String(body.nickname ?? extraMeta.nickname ?? "").trim();
+    if (typeof extraMeta.tutorial_completed === "boolean") caller.userMeta.tutorial_completed = extraMeta.tutorial_completed;
     const nextUsername = body.newUsername === undefined ? undefined : String(body.newUsername).trim();
     const currentPassword = String(body.currentPassword || ""), newPassword = String(body.newPassword || "");
     if (nickname !== undefined && nickname.length > 40) return reply({ error: "Nickname must be 40 characters or fewer." }, 400);
