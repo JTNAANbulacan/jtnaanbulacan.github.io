@@ -1,0 +1,53 @@
+name: Read-only Cloudflare 429 diagnostics
+
+on:
+  push:
+    branches:
+      - diagnostic/cloudflare-429-readonly
+    paths:
+      - ".github/workflows/cloudflare-429-diagnostics.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Probe production, staging and public portal once each
+        shell: bash
+        run: |
+          set +e
+          probe() {
+            label="$1"
+            url="$2"
+            headers="$(mktemp)"
+            body="$(mktemp)"
+            status="$(curl -sS --max-time 20 -A "JTNAAN-readonly-diagnostic/1.0 (+https://jtnaanbulacan.github.io)" -D "$headers" -o "$body" -w "%{http_code}" "$url" 2>/dev/null)"
+            result=$?
+            echo "===== $label ====="
+            echo "curl_exit=$result http_status=${status:-000}"
+            grep -iE '^(HTTP/|server:|cf-ray:|cf-cache-status:|retry-after:|content-type:)' "$headers" || true
+            echo "response_body:"
+            head -c 1200 "$body" 2>/dev/null || true
+            echo
+            rm -f "$headers" "$body"
+          }
+          probe "PRODUCTION_WORKER_HEALTH" "https://jtnaan-cloudflare-api.raldmcihomes01.workers.dev/health"
+          probe "STAGING_WORKER_HEALTH" "https://jtnaan-cloudflare-api-staging.raldmcihomes01.workers.dev/health"
+          probe "PUBLIC_PORTAL" "https://jtnaanbulacan.github.io/worship-team-hub/portal/"
+
+      - name: Read Cloudflare Worker inventory without changing resources
+        shell: bash
+        run: |
+          set +e
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare API secrets are not available to this workflow."
+            exit 0
+          fi
+          response="$(curl -sS --max-time 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts")"
+          printf '%s' "$response" | jq -c 'if .success == true then {success:true, workers:[.result[]? | {id, modified_on, created_on}]} else {success:false, errors:(.errors // [])} end' 2>/dev/null || echo "Cloudflare Worker inventory request returned a non-JSON response."
