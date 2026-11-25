@@ -267,14 +267,14 @@ async function authAction(req: Request, env: Env) {
   }
   if (action === "profile") {
     const caller = await authenticate(req, env);
-    const nickname = body.nickname === undefined ? undefined : String(body.nickname).trim();
+    const extraMeta = body.userMetadata && typeof body.userMetadata === "object" ? body.userMetadata as Record<string,unknown> : {};\n    const nickname = body.nickname === undefined && extraMeta.nickname === undefined ? undefined : String(body.nickname ?? extraMeta.nickname ?? "").trim();\n    if (typeof extraMeta.tutorial_completed === "boolean") caller.userMeta.tutorial_completed = extraMeta.tutorial_completed;
     const nextUsername = body.newUsername === undefined ? undefined : String(body.newUsername).trim();
     const currentPassword = String(body.currentPassword || ""), newPassword = String(body.newPassword || "");
     if (nickname !== undefined && nickname.length > 40) return reply({ error: "Nickname must be 40 characters or fewer." }, 400);
     if (nextUsername !== undefined && !validUsername(nextUsername)) return reply({ error: "Username must be 3–32 characters and use letters, numbers, @, dot, _ or -." }, 400);
     if (newPassword && (newPassword.length < 8 || newPassword.length > 128)) return reply({ error: "New password must be 8–128 characters." }, 400);
     if (newPassword && !currentPassword) return reply({ error: "Enter your current password to change it." }, 400);
-    if (nickname === undefined && nextUsername === undefined && !newPassword) return reply({ error: "No account changes were supplied." }, 400);
+    if (nickname === undefined && nextUsername === undefined && !newPassword && Object.keys(extraMeta).length===0) return reply({ error: "No account changes were supplied." }, 400);
     if (newPassword && !(await bcrypt.compare(currentPassword, caller.row.encrypted_password))) return reply({ error: "Your current password is incorrect." }, 401);
     if (nextUsername !== undefined && norm(nextUsername) !== caller.row.username_key) {
       const nextKey = norm(nextUsername);
