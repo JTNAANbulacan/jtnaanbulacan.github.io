@@ -33,7 +33,7 @@ class Query {
     if(this.executed)return this.executed;
     this.executed=(async()=>{
       try{
-        const result=await this.client.request("/api/data",{method:"POST",body:{
+        const result=await this.client.request(this.schemaName==="storage"?"/api/storage/list":"/api/data",{method:"POST",body:{
           schema:this.schemaName,table:this.table,operation:this.operation,columns:this.columns,
           payload:this.payload,filters:this.filters,orders:this.orders,limit:this.maxRows,range:this.offset,
           onConflict:this.conflict,returning:this.returning,head:!!this.head
