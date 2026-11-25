@@ -11,6 +11,7 @@ on:
       - "cloudflare-migration/client/**"
       - "worship-team-hub/**"
       - "presenter/**"
+      - "cloudflare-migration/scripts/smoke-worker.mjs"
       - ".github/workflows/cloudflare-staging-deploy.yml"
 
 permissions:
