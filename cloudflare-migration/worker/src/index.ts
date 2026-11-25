@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
 import { SignJWT, jwtVerify } from "jose";
 
-interface Env {
+interface R2Bucket {\n  put(key:string,value:ReadableStream|ArrayBuffer|ArrayBufferView|string,options?:Record<string,unknown>):Promise<unknown>;\n  get(key:string):Promise<{body:ReadableStream;httpMetadata?:Record<string,string>}|null>;\n  delete(keys:string|string[]):Promise<void>;\n  list(options?:Record<string,unknown>):Promise<{objects:Array<{key:string;size:number;uploaded:Date}>;truncated:boolean;cursor?:string}>;\n}\ninterface Env {
   DB: D1Database;
   R2?: R2Bucket;
   JWT_SECRET: string;
@@ -503,7 +503,7 @@ async function dataAction(req:Request,env:Env){
         if(!keys.length)throw new Error("Empty insert payload.");
         const cols=keys.map(k=>safeIdentifier(k,allowed)).join(",");
         const vals=keys.map(()=>"?").join(",");
-        const binds=keys.map(k=>JSON_FIELDS[table]?.includes(k)&&typeof record[k]!=="string"?json(record[k]):record[k]);
+        const binds=keys.map(k=>JSON_FIELDS[table]?.includes(k)&&typeof record[k]!=="string"?JSON.stringify(record[k]):record[k]);
         const conflict=op==="upsert"&&body.onConflict?String(body.onConflict).split(",").map((x:string)=>safeIdentifier(x.trim(),allowed)).join(","):null;
         const sql="INSERT "+(op==="upsert"?"OR REPLACE ":"")+"INTO "+safeIdentifier(table,[table])+" ("+cols+") VALUES ("+vals+")";
         await env.DB.prepare(sql).bind(...binds).run();
@@ -513,7 +513,7 @@ async function dataAction(req:Request,env:Env){
       if(!payload||typeof payload!=="object"||Array.isArray(payload))throw new Error("Invalid update payload.");
       const keys=Object.keys(payload);if(!keys.length)throw new Error("Empty update payload.");
       const sets=keys.map(k=>safeIdentifier(k,allowed)+"=?").join(",");
-      const binds=keys.map(k=>JSON_FIELDS[table]?.includes(k)&&typeof payload[k]!=="string"?json(payload[k]):payload[k]);
+      const binds=keys.map(k=>JSON_FIELDS[table]?.includes(k)&&typeof payload[k]!=="string"?JSON.stringify(payload[k]):payload[k]);
       const result=await env.DB.prepare("UPDATE "+safeIdentifier(table,[table])+" SET "+sets+where+(body.returning?" RETURNING *":"")).bind(...binds,...values).all<Record<string,unknown>>();
       rows=result.results||[];
     }else if(op==="delete"){
