@@ -645,6 +645,10 @@ async function dataAction(req:Request,env:Env){
           if(!record.updated_at)record.updated_at=record.created_at;
           insertedIds.push(String(record.id));
         }
+        if(table==="worship_songs"){
+          if(!record.created_at)record.created_at=now();
+          if(!record.updated_at)record.updated_at=record.created_at;
+        }
         const keys=Object.keys(record);
         if(!keys.length)throw new Error("Empty insert payload.");
         const cols=keys.map(k=>safeIdentifier(k,allowed)).join(",");
