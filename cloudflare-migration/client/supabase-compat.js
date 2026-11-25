@@ -94,12 +94,14 @@ class Channel {
       for(const h of this.handlers.filter(x=>x.type==="postgres_changes")){
         try{
           const {data}=await this.client.request("/api/realtime/snapshot",{method:"POST",body:{table:h.filter.table,filter:h.filter.filter}});
-          const key=this.name+":"+h.filter.table;
+          const key=this.name+":"+h.filter.table+":"+(h.filter.filter||"");
           const old=this.client.realtimeCache.get(key);
           const current=json(data||[]);
           if(old!==undefined&&old!==current){
             const previous=parse(old,[]),next=data||[];
-            h.callback?.({event:"UPDATE",new:next,old:previous});
+            const oldRow=previous.find(x=>x?.id&&next.some(y=>y?.id===x.id))||previous[0]||null;
+            const newRow=next.find(x=>x?.id&&(previous.some(y=>y?.id===x.id)))||next[0]||null;
+            h.callback?.({event:"UPDATE",new:newRow,old:oldRow});
           }
           this.client.realtimeCache.set(key,current);
         }catch{}
