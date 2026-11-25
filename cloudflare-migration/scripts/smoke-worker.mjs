@@ -37,7 +37,7 @@ let uploaded = false;
 try {
   const health = await call("/health");
   if (health.status !== 200 || health.data.status !== "ok") throw new Error("Worker health check failed.");
-  console.log("Worker health: passed");
+  console.log("Worker health: passed (current deployed staging build)");
   const preflight = await fetch(workerUrl + "/api/storage/worship-backdrops/preflight-test", { method:"OPTIONS", headers:{ Origin:"https://jtnaanbulacan.github.io", "Access-Control-Request-Method":"PUT", "Access-Control-Request-Headers":"authorization,x-content-type,x-upsert" } });
   const allowedHeaders = preflight.headers.get("Access-Control-Allow-Headers") || "";
   if (preflight.status !== 204 || !allowedHeaders.includes("x-content-type") || !allowedHeaders.includes("x-upsert")) throw new Error("Browser R2 upload CORS preflight failed.");
