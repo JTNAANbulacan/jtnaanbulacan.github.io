@@ -308,21 +308,26 @@ async function accessAction(req: Request, env: Env) {
   const body = await req.json() as Record<string, unknown>;
   const action = String(body.action || "");
   if (action === "initialize_permissions_v2") {
-    const members = await env.DB.prepare("SELECT user_id FROM worship_accounts WHERE role<>'super_admin'").all<{user_id:string}>();
-    let reset = 0;
+    // Preserve existing grants during schema migration. Older records stored
+    // permissions in worship_accounts.sections; newer records use auth metadata.
+    const members = await env.DB.prepare("SELECT user_id,sections FROM worship_accounts WHERE role<>'super_admin'").all<{user_id:string;sections:string}>();
+    let migrated = 0;
     for (const member of members.results || []) {
       const row = await env.DB.prepare("SELECT raw_app_meta_data FROM auth_users WHERE id=?").bind(member.user_id).first<{raw_app_meta_data:string}>();
       const meta = parse<Record<string, unknown>>(row?.raw_app_meta_data, {});
       if (Number(meta.permission_schema_version || 0) >= 2) continue;
-      meta.permissions = [];
+      const stored = Array.isArray(meta.permissions) ? meta.permissions :
+        parse<unknown>(member.sections || "[]", []);
+      const permissions = Array.isArray(stored)
+        ? [...new Set(stored.filter((x): x is string => typeof x === "string" && ALLOWED.has(x)))]
+        : [];
+      meta.permissions = permissions;
       meta.permission_schema_version = 2;
-      await env.DB.batch([
-        env.DB.prepare("UPDATE auth_users SET raw_app_meta_data=?,updated_at=? WHERE id=?").bind(JSON.stringify(meta), now(), member.user_id),
-        env.DB.prepare("UPDATE worship_accounts SET sections='[]' WHERE user_id=?").bind(member.user_id)
-      ]);
-      reset++;
+      await env.DB.prepare("UPDATE auth_users SET raw_app_meta_data=?,updated_at=? WHERE id=?")
+        .bind(JSON.stringify(meta), now(), member.user_id).run();
+      migrated++;
     }
-    return reply({ ok: true, reset, schemaVersion: 2 });
+    return reply({ ok: true, migrated, reset: 0, schemaVersion: 2 });
   }
   if (action === "update_permissions") {
     const targetId = String(body.targetUserId || "");
