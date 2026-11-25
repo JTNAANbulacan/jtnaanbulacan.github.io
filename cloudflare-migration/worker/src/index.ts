@@ -561,7 +561,7 @@ async function realtimeAction(req:Request,env:Env,url:URL){
 async function dataAction(req:Request,env:Env){
   const body=await req.json() as Record<string,any>;
   const schema=String(body.schema||"public"),table=String(body.table||""),op=String(body.operation||"select");
-  if(schema==="storage"&&table==="objects"&&op==="select")return await storageObjectsQuery(env,body);
+  if(schema==="storage"&&table==="objects"&&op==="select")return await storageObjectsQuery(req,env,body);
   const allowed=TABLES[table];
   if(schema!=="public"||!allowed)return reply({error:"Unsupported table or schema."},400);
   if(!["select","insert","update","delete","upsert"].includes(op))return reply({error:"Unsupported operation."},400);
