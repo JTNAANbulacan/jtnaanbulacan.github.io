@@ -77,7 +77,7 @@ try {
   if (denied.status !== 403) throw new Error("Member was not correctly denied Super Admin access.");
   console.log("Super Admin boundary: passed");
 
-  const imagePermissions = ["hub_song_library","hub_live_session","presenter_upload_background_images"];
+  const imagePermissions = ["hub_song_library","hub_live_session","presenter_upload_background_images","presenter_delete_backgrounds"];
   const meta = JSON.stringify({ role:"member", status:"active", must_change_password:false, permissions:imagePermissions, permission_schema_version:2 });
   await d1("UPDATE auth_users SET raw_app_meta_data=? WHERE id=?", [meta, userId]);
   await d1("UPDATE worship_accounts SET sections=? WHERE user_id=?", [JSON.stringify(imagePermissions), userId]);
