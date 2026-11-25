@@ -736,7 +736,16 @@ function openServiceSongArranger(){
   try{
    for(let i=0;i<ordered.length;i++){const result=await db.from('worship_playlist_songs').update({position:i}).eq('id',ordered[i].id).eq('playlist_id',playlistId);if(result.error)throw new Error('Could not save song '+(i+1)+': '+result.error.message)}
    ordered.forEach((row,i)=>{const existing=links.find(x=>String(x.id)===String(row.id));if(existing)existing.position=i});
-   $('playlistSelect').value=playlistId;render();setStatus('Song order saved for '+(playlists.find(x=>x.id===playlistId)?.name||'this Service Date')+'.');close();
+   $('playlistSelect').value=playlistId;
+   // Keep the active session's song cursor aligned with the newly saved Service Date order.
+   if(ctl()&&live?.is_live&&String(live.playlist_id)===playlistId){
+    const currentIndex=ordered.findIndex(row=>String(row.song_id)===String(live.song_id));
+    if(currentIndex>=0){
+     const synced=await saveState({}, {song_index:currentIndex,playlist_id:playlistId});
+     if(!synced)throw new Error('The song order was saved, but the live session position could not be synchronized.');
+    }
+   }
+   render();setStatus('Song order saved and synchronized for '+(playlists.find(x=>String(x.id)===playlistId)?.name||'this Service Date')+'.');close();
   }catch(error){setStatus('Song order could not be fully saved. Verify the Service Date before further edits. '+(error.message||error));save.disabled=false;cancel.disabled=false;save.textContent='Retry Save'}
  };
  save.focus();
