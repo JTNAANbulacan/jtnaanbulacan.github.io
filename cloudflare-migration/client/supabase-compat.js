@@ -1,6 +1,6 @@
 const SESSION_KEY = "jtnaan_cloudflare_session_v1";
 const json = (value) => JSON.stringify(value);
-const parse = (value, fallback = null) => { try { return value ? JSON.parse(value) : fallback; } catch { return fallback; } };
+const parse = (value, fallback = null) => { try { return value ? JSON.parse(value) : fallback; } catch { return fallback; } };\nconst decodeJwt = (token) => { try { const part=token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"); return JSON.parse(decodeURIComponent(escape(atob(part)))); } catch { return {}; } };
 
 class Query {
   constructor(client, table, schema = "public") {
@@ -129,7 +129,7 @@ class Client {
     this.userId=this.session?.user?.id||null;
     this.auth={
       getSession:async()=>({data:{session:this.session},error:null}),
-      setSession:async(s)=>{try{if(!s?.access_token||!s?.refresh_token)throw new Error("A valid access and refresh token are required.");const user=this.session?.user||null;this.setLocalSession({access_token:s.access_token,refresh_token:s.refresh_token,token_type:"bearer",expires_in:900,expires_at:Math.floor(Date.now()/1000)+900,user},"SIGNED_IN");return {data:{session:this.session,user:this.session?.user},error:null}}catch(e){return {data:{session:null},error:{message:e.message}}}},
+      setSession:async(s)=>{try{if(!s?.access_token||!s?.refresh_token)throw new Error("A valid access and refresh token are required.");const claims=decodeJwt(s.access_token);const user={id:claims.sub,app_metadata:claims.app_metadata||{},user_metadata:claims.user_metadata||{},aud:"authenticated",role:"authenticated"};this.setLocalSession({access_token:s.access_token,refresh_token:s.refresh_token,token_type:"bearer",expires_in:900,expires_at:claims.exp||Math.floor(Date.now()/1000)+900,user},"SIGNED_IN");return {data:{session:this.session,user:this.session?.user},error:null}}catch(e){return {data:{session:null},error:{message:e.message}}}},
       refreshSession:async()=>{try{if(!this.session?.refresh_token)return {data:{session:null},error:{message:"No refresh token"}};const r=await this.request("/api/auth",{method:"POST",body:{action:"refresh",refresh_token:this.session.refresh_token}});this.setLocalSession(r.session,"TOKEN_REFRESHED");return {data:{session:this.session},error:null}}catch(e){this.clearSession("SIGNED_OUT");return {data:{session:null},error:{message:e.message}}}},
       signOut:async()=>{try{if(this.session?.refresh_token)await this.request("/api/auth",{method:"POST",body:{action:"logout",refresh_token:this.session.refresh_token}})}catch{}this.clearSession("SIGNED_OUT");return {error:null}},
       updateUser:async(attributes)=>{try{const body={action:"profile",...(attributes?.data||{})};if(attributes?.password)body.newPassword=attributes.password;const r=await this.request("/api/auth",{method:"POST",body});if(this.session?.user){this.session.user.user_metadata={...this.session.user.user_metadata,...(attributes?.data||{})};this.persist();}return {data:{user:this.session?.user},error:null}}catch(e){return {data:{user:null},error:{message:e.message}}}},
