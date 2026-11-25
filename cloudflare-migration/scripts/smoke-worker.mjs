@@ -33,6 +33,9 @@ let accessToken = null;
 const imagePath = "migration-smoke/" + username + ".png";
 const videoPath = "migration-smoke/" + username + ".mp4";
 let uploaded = false;
+let testSongId = null;
+let testPlaylistId = null;
+let testLinkId = null;
 
 try {
   const health = await call("/health");
@@ -100,9 +103,9 @@ try {
   console.log("D1 data API and permission-gated song read: passed");
 
   // Exercise CRUD and unfiltered reads using only synthetic staging records.
-  const testSongId = randomBytes(16).toString("hex");
-  const testPlaylistId = randomBytes(16).toString("hex");
-  const testLinkId = randomBytes(16).toString("hex");
+  testSongId = randomBytes(16).toString("hex");
+  testPlaylistId = randomBytes(16).toString("hex");
+  testLinkId = randomBytes(16).toString("hex");
   const testNow = new Date().toISOString();
   const songCreate = await call("/api/data", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({schema:"public",table:"worship_songs",operation:"insert",payload:{id:testSongId,title:"__STAGING_SMOKE_ONLY__",artist:"Smoke Test",original_key:"C",lyrics_chords:"Verse 1\\nSmoke test lyrics",created_by:userId,created_at:testNow,updated_at:testNow}})});
   if(songCreate.status!==200)throw new Error("Synthetic song insert failed: "+(songCreate.data.error||songCreate.status));
@@ -246,6 +249,12 @@ try {
       body:JSON.stringify({bucket:"worship-backdrops",paths:[imagePath,videoPath]})
     }).catch(()=>{});
   }
+  if (testPlaylistId) {
+    await d1("DELETE FROM worship_service_flow WHERE playlist_id=?", [testPlaylistId]).catch(()=>{});
+    await d1("DELETE FROM worship_playlist_songs WHERE playlist_id=?", [testPlaylistId]).catch(()=>{});
+    await d1("DELETE FROM worship_playlists WHERE id=?", [testPlaylistId]).catch(()=>{});
+  }
+  if (testSongId) await d1("DELETE FROM worship_songs WHERE id=?", [testSongId]).catch(()=>{});
   if (userId) {
     await d1("DELETE FROM auth_refresh_sessions WHERE user_id=?", [userId]).catch(()=>{});
     await d1("DELETE FROM worship_accounts WHERE user_id=?", [userId]).catch(()=>{});
