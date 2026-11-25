@@ -2,7 +2,7 @@ import bcrypt from "bcryptjs";
 import { SignJWT, jwtVerify } from "jose";
 
 interface Env {
-  DB: D1Database;
+  DB: D1Database;\n  R2?: R2Bucket;
   JWT_SECRET: string;
   ALLOWED_ORIGIN?: string;
 }
@@ -347,7 +347,182 @@ async function accessAction(req: Request, env: Env) {
   }
   return reply({ error: "Unknown action." }, 400);
 }
-export default {
+
+const TABLES: Record<string,string[]> = {
+  church_records:["collection","id","data","updated_at"],
+  worship_accounts:["user_id","username","username_key","role","status","sections","created_at","nickname","last_sign_in_at"],
+  worship_app_settings:["id","enabled","notice","updated_by","updated_at","lyrics_color","chords_color","church_logo_url","church_logo_path"],
+  worship_auth_settings:["id","bootstrap_used"],
+  worship_live_sessions:["id","playlist_id","song_id","song_index","transpose","scroll_position","annotations","is_live","controller_user_id","updated_by","updated_at","session_code","created_at","presentation_state"],
+  worship_live_state:["id","playlist_id","song_id","song_index","transpose","scroll_position","annotations","is_live","controller_user_id","updated_by","updated_at","session_code"],
+  worship_password_reset_audit:["id","target_user_id","target_username","reset_by","created_at"],
+  worship_playlist_name_options:["id","name","created_by","created_at"],
+  worship_playlist_songs:["id","playlist_id","song_id","position"],
+  worship_playlists:["id","name","description","event_date","created_by","created_at"],
+  worship_presentation_assets:["id","title","asset_type","category","storage_path","mime_type","size_bytes","created_by","created_at","file_hash"],
+  worship_service_flow:["playlist_id","items","created_by","updated_at"],
+  worship_songs:["id","title","artist","original_key","lyrics_chords","notes","created_by","created_at","updated_at","rights_status","rights_license","rights_source_url","rights_attribution","rights_territory","rights_notes","lyrics_rights_status","music_rights_status","arrangement_rights_status","rights_verified_at","rights_verified_by"],
+  patch_1_1_backup_worship_playlists:["id","name","description","event_date","created_by","created_at"],
+  patch_1_1_backup_worship_playlist_songs:["id","playlist_id","song_id","position"]
+};
+const JSON_FIELDS: Record<string,string[]> = {
+  worship_accounts:["sections"], worship_live_sessions:["annotations","presentation_state"],
+  worship_live_state:["annotations"], worship_service_flow:["items"], church_records:["data"]
+};
+function permissionsOf(meta:Record<string,unknown>){
+  const value=meta.permissions;
+  if(Array.isArray(value))return new Set(value.filter(x=>typeof x==="string") as string[]);
+  if(value&&typeof value==="object")return new Set(Object.entries(value as Record<string,unknown>).filter(([,v])=>v===true).map(([k])=>k));
+  return new Set<string>();
+}
+function hasAny(set:Set<string>,keys:string[]){return keys.some(k=>set.has(k));}
+function isRoot(row:AuthRow){return row.role==="super_admin"&&row.username_key==="admin@mart"&&row.status==="active";}
+function parseRow(table:string,row:Record<string,unknown>){
+  const out={...row};
+  for(const key of JSON_FIELDS[table]||[])if(typeof out[key]==="string")out[key]=parse(out[key] as string,[]);
+  if(table==="worship_accounts"&&typeof out.sections==="string")out.sections=parse(out.sections,[]);
+  for(const key of ["enabled","is_live","bootstrap_used"])if(key in out)out[key]=out[key]===1||out[key]===true;
+  return out;
+}
+async function canAccessService(env:Env,userId:string,root:boolean,perms:Set<string>,playlistId:string){
+  if(root)return true;
+  const own=await env.DB.prepare("SELECT created_by FROM worship_playlists WHERE id=?").bind(playlistId).first<{created_by:string}>();
+  if(own?.created_by===userId&&hasAny(perms,["presenter_service_order","presenter_add_service_date","presenter_edit_service_date","presenter_delete_service_date","presenter_add_service_songs","presenter_arrange_service_songs","presenter_remove_service_songs","presenter_song_presentation","hub_setlist","hub_live_session","hub_lyrics_display","hub_chords_view"]))return true;
+  const live=await env.DB.prepare("SELECT 1 AS ok FROM worship_live_sessions WHERE playlist_id=? AND is_live=1 LIMIT 1").bind(playlistId).first();
+  return !!live&&hasAny(perms,["hub_live_session","hub_lyrics_display","hub_chords_view","presenter_song_presentation"]);
+}
+async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unknown>}|null,table:string,op:string,payload:unknown,filters:{column:string;op:string;value:unknown}[]){
+  const row=auth?.row||null, root=!!row&&isRoot(row), perms=permissionsOf(auth?.appMeta||{});
+  if(table==="church_records")return true;
+  if(table==="worship_app_settings"){
+    if(op==="select")return true;
+    const id=(payload as Record<string,unknown>|null)?.id??filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
+    if(id==="maintenance")return root;
+    if(id==="branding")return !!row&&hasAny(perms,["presenter_branding"]);
+    if(id==="display"||id==="display_colors")return !!row&&hasAny(perms,["hub_settings_customization","presenter_settings_customization"]);
+    return root;
+  }
+  if(!row||row.status!=="active")return false;
+  if(table==="worship_accounts")return op==="select"&&root;
+  if(table==="worship_auth_settings"||table==="worship_password_reset_audit"||table.startsWith("patch_1_1_backup_"))return root;
+  if(table==="worship_songs"){
+    if(op==="select")return root||hasAny(perms,["hub_song_library","hub_add_song","hub_live_session","hub_lyrics_display","hub_chords_view","hub_setlist","presenter_song_presentation"]);
+    if(op==="insert")return root||hasAny(perms,["hub_add_song","presenter_song_library","presenter_add_song"]);
+    if(op==="update")return root||hasAny(perms,["hub_song_library","presenter_song_library","presenter_edit_song","presenter_edit_song_lyrics","presenter_edit_song_chords","presenter_edit_song_details","presenter_edit_song_sections","presenter_edit_song_rights"]);
+    if(op==="delete")return root||hasAny(perms,["hub_song_library","presenter_song_library"]);
+  }
+  if(table==="worship_playlists"){
+    if(op==="select"){
+      if(root)return true;
+      const ids=filters.filter(x=>x.column==="id"&&x.op==="eq").map(x=>String(x.value));
+      if(ids.length)return canAccessService(env,row.user_id,false,perms,ids[0]);
+      if(hasAny(perms,["presenter_service_order","presenter_add_service_date","presenter_edit_service_date","presenter_delete_service_date","presenter_add_service_songs","presenter_arrange_service_songs","presenter_remove_service_songs","presenter_song_presentation","hub_setlist","hub_live_session","hub_lyrics_display","hub_chords_view"]))return true;
+      return false;
+    }
+    if(op==="insert")return root||((payload as any)?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_add_service_date","hub_setlist"]));
+    const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
+    const own=id?await env.DB.prepare("SELECT created_by FROM worship_playlists WHERE id=?").bind(String(id)).first<{created_by:string}>():null;
+    if(op==="update")return root||(own?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_edit_service_date","hub_setlist"]));
+    if(op==="delete")return root||(own?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_delete_service_date","hub_setlist"]));
+  }
+  if(table==="worship_playlist_songs"){
+    const playlistId=String((payload as any)?.playlist_id||filters.find(x=>x.column==="playlist_id"&&x.op==="eq")?.value||"");
+    if(op==="select")return !!playlistId&&canAccessService(env,row.user_id,root,perms,playlistId);
+    const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
+    const actualPlaylist=playlistId||(id?(await env.DB.prepare("SELECT playlist_id FROM worship_playlist_songs WHERE id=?").bind(String(id)).first<{playlist_id:string}>())?.playlist_id:"");
+    if(!actualPlaylist)return false;
+    const own=await env.DB.prepare("SELECT created_by FROM worship_playlists WHERE id=?").bind(actualPlaylist).first<{created_by:string}>();
+    if(op==="insert")return root||(own?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_add_service_songs","hub_setlist"]));
+    if(op==="update")return root||(own?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_arrange_service_songs","hub_setlist"]));
+    if(op==="delete")return root||(own?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_remove_service_songs","hub_setlist"]));
+  }
+  if(table==="worship_live_sessions"||table==="worship_live_state"){
+    if(op==="select")return root||hasAny(perms,["hub_live_session","hub_lyrics_display","hub_chords_view","presenter_song_presentation","presenter_presentation_controls"]);
+    if(op==="insert")return root||hasAny(perms,["hub_live_session"])||(hasAny(perms,["presenter_song_presentation"])&&hasAny(perms,["presenter_presentation_controls"]));
+    const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
+    const current=id?await env.DB.prepare("SELECT controller_user_id FROM "+table+" WHERE id=?").bind(String(id)).first<{controller_user_id:string|null}>():null;
+    return root||((current?.controller_user_id===row.user_id||!current?.controller_user_id)&&hasAny(perms,["hub_live_session","presenter_presentation_controls"]));
+  }
+  if(table==="worship_presentation_assets"){
+    if(op==="select")return root||hasAny(perms,["hub_background_layout","presenter_background_layout","presenter_background_media","presenter_upload_background_images","presenter_upload_background_videos","presenter_apply_backgrounds","presenter_present_backgrounds","presenter_refresh_backgrounds","presenter_rename_backgrounds","presenter_categorize_backgrounds","presenter_delete_backgrounds","presenter_dedupe_backgrounds","presenter_song_presentation"]);
+    if(op==="insert")return root||hasAny(perms,["hub_background_layout","presenter_background_media","presenter_upload_background_images","presenter_upload_background_videos"]);
+    if(op==="update")return root||hasAny(perms,["hub_background_layout","presenter_background_media","presenter_rename_backgrounds","presenter_categorize_backgrounds"]);
+    if(op==="delete")return root||hasAny(perms,["hub_background_layout","presenter_background_media","presenter_delete_backgrounds","presenter_dedupe_backgrounds"]);
+  }
+  if(table==="worship_service_flow"){
+    if(op==="select")return root||hasAny(perms,["presenter_song_presentation","presenter_service_flow","presenter_add_service_flow","presenter_edit_service_flow","presenter_delete_service_flow","presenter_upload_service_media","presenter_remove_service_media","presenter_upload_service_documents","presenter_manage_service_pages","presenter_present_service_flow"]);
+    if(op==="insert")return root||hasAny(perms,["presenter_service_flow","presenter_add_service_flow"]);
+    if(op==="update")return root||hasAny(perms,["presenter_service_flow","presenter_add_service_flow","presenter_edit_service_flow","presenter_upload_service_media","presenter_remove_service_media","presenter_upload_service_documents","presenter_manage_service_pages"]);
+    if(op==="delete")return root||hasAny(perms,["presenter_service_flow","presenter_delete_service_flow"]);
+  }
+  if(table==="worship_playlist_name_options"){
+    if(op==="select")return true;
+    return root;
+  }
+  return false;
+}
+const safeIdentifier=(value:string,allowed:string[])=>{
+  if(!allowed.includes(value))throw new Error("Unsupported database column: "+value);
+  return '"'+value+'"';
+};
+async function dataAction(req:Request,env:Env){
+  const body=await req.json() as Record<string,any>;
+  const schema=String(body.schema||"public"),table=String(body.table||""),op=String(body.operation||"select");
+  const allowed=TABLES[table];
+  if(schema!=="public"||!allowed)return reply({error:"Unsupported table or schema."},400);
+  if(!["select","insert","update","delete","upsert"].includes(op))return reply({error:"Unsupported operation."},400);
+  let auth:null|{row:AuthRow;appMeta:Record<string,unknown>}=null;
+  try{auth=await authenticate(req,env)}catch{}
+  const payload=body.payload;
+  const filters=Array.isArray(body.filters)?body.filters:[];
+  if(!await authorizeData(env,auth,table,op,payload,filters))return reply({error:"You do not have permission to access or change this data."},403);
+  try{
+    const filterSql:string[]=[];const values:unknown[]=[];
+    for(const f of filters){
+      const col=safeIdentifier(String(f.column),allowed),value=f.value;
+      if(f.op==="in"&&Array.isArray(value)){if(!value.length){filterSql.push("1=0");continue;}filterSql.push(col+" IN ("+value.map(()=>"?").join(",")+")");values.push(...value);}
+      else if(f.op==="is"&&value===null)filterSql.push(col+" IS NULL");
+      else{const opMap:Record<string,string>={eq:"=",neq:"<>",gt:">",gte:">=",lt:"<",lte:"<="};const sqlOp=opMap[f.op];if(!sqlOp)throw new Error("Unsupported filter operator.");filterSql.push(col+" "+sqlOp+" ?");values.push(value);}
+    }
+    const where=filterSql.length?" WHERE "+filterSql.join(" AND "):"";
+    let rows:Record<string,unknown>[]=[];
+    if(op==="select"){
+      const columns=body.columns==="*"||!body.columns?"*":String(body.columns).split(",").map((x:string)=>safeIdentifier(x.trim(),allowed)).join(",");
+      const orders=Array.isArray(body.orders)?body.orders.map((x:any)=>safeIdentifier(String(x.column),allowed)+(x.ascending===false?" DESC":" ASC")).join(", "):"";
+      const limit=body.range?Math.max(0,Number(body.range[1])-Number(body.range[0])+1):body.limit;
+      const offset=body.range?Math.max(0,Number(body.range[0])):0;
+      const sql="SELECT "+columns+" FROM "+safeIdentifier(table,[table])+where+(orders?" ORDER BY "+orders:"")+(limit!==null&&limit!==undefined?" LIMIT "+Math.max(0,Math.min(5000,Number(limit)||0)):"")+(offset?" OFFSET "+offset:"");
+      const result=await env.DB.prepare(sql).bind(...values).all<Record<string,unknown>>();
+      rows=result.results||[];
+    }else if(op==="insert"||op==="upsert"){
+      const records=Array.isArray(payload)?payload:[payload];
+      if(!records.length||records.some((x:any)=>!x||typeof x!=="object"||Array.isArray(x)))throw new Error("Invalid insert payload.");
+      for(const record of records){
+        const keys=Object.keys(record);
+        if(!keys.length)throw new Error("Empty insert payload.");
+        const cols=keys.map(k=>safeIdentifier(k,allowed)).join(",");
+        const vals=keys.map(()=>"?").join(",");
+        const binds=keys.map(k=>JSON_FIELDS[table]?.includes(k)&&typeof record[k]!=="string"?json(record[k]):record[k]);
+        const conflict=op==="upsert"&&body.onConflict?String(body.onConflict).split(",").map((x:string)=>safeIdentifier(x.trim(),allowed)).join(","):null;
+        const sql="INSERT "+(op==="upsert"?"OR REPLACE ":"")+"INTO "+safeIdentifier(table,[table])+" ("+cols+") VALUES ("+vals+")";
+        await env.DB.prepare(sql).bind(...binds).run();
+      }
+      if(body.returning){const result=await env.DB.prepare("SELECT * FROM "+safeIdentifier(table,[table])+" ORDER BY rowid DESC LIMIT "+records.length).all<Record<string,unknown>>();rows=result.results||[];}
+    }else if(op==="update"){
+      if(!payload||typeof payload!=="object"||Array.isArray(payload))throw new Error("Invalid update payload.");
+      const keys=Object.keys(payload);if(!keys.length)throw new Error("Empty update payload.");
+      const sets=keys.map(k=>safeIdentifier(k,allowed)+"=?").join(",");
+      const binds=keys.map(k=>JSON_FIELDS[table]?.includes(k)&&typeof payload[k]!=="string"?json(payload[k]):payload[k]);
+      const result=await env.DB.prepare("UPDATE "+safeIdentifier(table,[table])+" SET "+sets+where+(body.returning?" RETURNING *":"")).bind(...binds,...values).all<Record<string,unknown>>();
+      rows=result.results||[];
+    }else if(op==="delete"){
+      const result=await env.DB.prepare("DELETE FROM "+safeIdentifier(table,[table])+where+(body.returning?" RETURNING *":"")).bind(...values).all<Record<string,unknown>>();
+      rows=result.results||[];
+    }
+    return reply({data:rows.map(x=>parseRow(table,x)),error:null});
+  }catch(e){return reply({error:e instanceof Error?e.message:"Database request failed."},400);}
+}
+\nexport default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const origin = req.headers.get("Origin") || "";
     const allowed = env.ALLOWED_ORIGIN || "https://jtnaanbulacan.github.io";
@@ -356,7 +531,7 @@ export default {
     try {
       const url = new URL(req.url);
       if (req.method !== "POST") return reply({ error: "Method not allowed." }, 405, allowed);
-      if (url.pathname === "/api/auth") return await authAction(req, env);
+      if (url.pathname === "/api/auth") return await authAction(req, env);\n      if (url.pathname === "/api/data") return await dataAction(req, env);
       if (url.pathname === "/api/access") return await accessAction(req, env);
       return reply({ error: "Not found." }, 404, allowed);
     } catch (error) {
