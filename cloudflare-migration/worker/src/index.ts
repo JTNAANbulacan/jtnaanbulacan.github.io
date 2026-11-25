@@ -8,8 +8,10 @@ interface R2Bucket {
   delete(keys:string|string[]):Promise<void>;
   list(options?:Record<string,unknown>):Promise<{objects:Array<{key:string;size:number;uploaded:Date;customMetadata?:Record<string,string>;httpMetadata?:Record<string,string>}>;truncated:boolean;cursor?:string}>;
 }
+interface AssetsBinding { fetch(request:Request):Promise<Response>; }
 interface Env {
   DB: D1Database;
+  ASSETS?: AssetsBinding;
   R2?: R2Bucket;
   JWT_SECRET: string;
   ALLOWED_ORIGIN?: string;
