@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import { SignJWT, jwtVerify } from "jose";
+import { MIGRATION_UPLOAD_PAGE } from "./upload-page";
 
 interface R2Bucket {
   put(key:string,value:ReadableStream|null|ArrayBuffer|ArrayBufferView|string,options?:Record<string,unknown>):Promise<unknown>;
@@ -631,15 +632,46 @@ async function dataAction(req:Request,env:Env){
   }catch(e){return reply({error:e instanceof Error?e.message:"Database request failed."},400);}
 }
 
+async function migrationAction(req:Request,env:Env){
+  await requireSuperAdmin(req,env);
+  if(!env.R2)return reply({error:"Cloudflare R2 binding is not configured."},503);
+  const expectedResult=await env.DB.prepare("SELECT bucket_id,object_name,size_bytes FROM migration_storage_manifest ORDER BY bucket_id,object_name").all<{bucket_id:string;object_name:string;size_bytes:number}>();
+  const expected=expectedResult.results||[];
+  const actual=new Map<string,number>();
+  for(const bucket of ["worship-backdrops","church-branding"]){
+    const list=await env.R2.list({prefix:bucket+"/",limit:1000});
+    for(const object of list.objects||[])actual.set(object.key,object.size);
+    if(list.truncated)return reply({error:"R2 object listing is truncated; increase the verification page size before continuing."},500);
+  }
+  let missing=0,sizeMismatch=0,expectedBytes=0,actualBytes=0;
+  const matched:D1PreparedStatement[]=[];
+  const expectedKeys=new Set<string>();
+  for(const item of expected){
+    const key=item.bucket_id+"/"+item.object_name;
+    expectedKeys.add(key);expectedBytes+=Number(item.size_bytes)||0;
+    if(!actual.has(key)){missing++;continue;}
+    const size=actual.get(key)||0;actualBytes+=size;
+    if(size!==Number(item.size_bytes)){sizeMismatch++;continue;}
+    matched.push(env.DB.prepare("UPDATE migration_storage_manifest SET transferred=1 WHERE bucket_id=? AND object_name=?").bind(item.bucket_id,item.object_name));
+  }
+  let extra=0;
+  for(const [key,size] of actual){actualBytes+=expectedKeys.has(key)?0:size;if(!expectedKeys.has(key))extra++;}
+  if(matched.length)await env.DB.batch(matched);
+  return reply({expected:expected.length,actual:actual.size,missing,extra,sizeMismatch,expectedBytes,actualBytes,verified:missing===0&&extra===0&&sizeMismatch===0});
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const origin = req.headers.get("Origin") || "";
     const allowed = env.ALLOWED_ORIGIN || "https://jtnaanbulacan.github.io";
-    if (req.method === "OPTIONS") return reply({}, 204, allowed);
-    if (origin && origin !== allowed) return reply({ error: "Origin not allowed." }, 403, allowed);
+    const ownOrigin = new URL(req.url).origin;
+    if (req.method === "OPTIONS") return reply({}, 204, origin===ownOrigin?ownOrigin:allowed);
+    if (origin && origin !== allowed && origin !== ownOrigin) return reply({ error: "Origin not allowed." }, 403, allowed);
     try {
       const url = new URL(req.url);
       if (url.pathname === "/health" && req.method === "GET") return reply({status:"ok",service:"jtnaan-cloudflare-api-staging"});
+      if (url.pathname === "/migration-upload" && req.method === "GET") return new Response(MIGRATION_UPLOAD_PAGE,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+      if (url.pathname === "/api/migration/verify-media" && req.method === "POST") return await migrationAction(req,env);
       if (url.pathname.startsWith("/api/storage/")) return await storageAction(req, env, url);
       if (url.pathname.startsWith("/api/realtime/")) return await realtimeAction(req, env, url);
       if (req.method !== "POST") return reply({ error: "Method not allowed." }, 405, allowed);
