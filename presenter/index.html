@@ -521,7 +521,7 @@ body{height:100vh;height:100dvh;display:flex;flex-direction:column}
 </div></div>
 <script type="module">
 import{createClient}from'../cloudflare-migration/client/supabase-compat.js';
-const db=createClient('https://jtnaan-cloudflare-api-staging.raldmcihomes01.workers.dev','jtnaan-staging');
+const db=createClient('https://jtnaan-cloudflare-api.raldmcihomes01.workers.dev','jtnaan-staging');
 const PORTAL_EMBED=new URLSearchParams(location.search).has('portal_embed');
 const $=id=>document.getElementById(id);
 function confirmCenter(message,title='Please confirm',actionLabel='Delete'){
