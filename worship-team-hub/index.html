@@ -633,7 +633,7 @@ function confirmCenter(message,title='Please confirm',actionLabel='Delete'){
 }
 const WX_PARAMS=new URLSearchParams(location.search);const PORTAL_EMBED=WX_PARAMS.has('portal_embed');const WX_MONITOR=WX_PARAMS.has('wx_monitor');const WX_DISPLAY=WX_PARAMS.get('wx_display')||'';const WX_JOIN_CODE=WX_PARAMS.get('wx_join')||'';const WX_JOIN_ROLE=WX_PARAMS.get('wx_role')||'instrumentalist';let wxJoinApplied=false;let user=null,verifiedAccountRole=null,lists=[],songs=[],links=[],live=null,liveId=localStorage.getItem('wx_live_id')||null,active=null,current=null,saveFn=null,channel=null;
 const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const isSuperAdmin=()=>!!user&&(user.app_metadata?.role==='super_admin'||String(user.user_metadata?.username||'').trim().toLowerCase()==='admin@mart');
+const isSuperAdmin=()=>!!user&&(verifiedAccountRole==='super_admin'||user.app_metadata?.role==='super_admin'||String(user.user_metadata?.username||'').trim().toLowerCase()==='admin@mart');
 const hasPermission=key=>isSuperAdmin()||(Array.isArray(user?.app_metadata?.permissions)&&user.app_metadata.permissions.includes(key));
 const HUB_OPERATIONAL_PERMISSIONS=['hub_live_session','hub_song_library','hub_add_song','hub_lyrics_display','hub_setlist','hub_chords_view','hub_instrument_tuner','hub_countdown_timer','hub_background_layout','hub_settings_customization'];
 function hubFeatureAllowed(key){return isSuperAdmin()||hasPermission(key)}
