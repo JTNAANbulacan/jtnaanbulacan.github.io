@@ -475,7 +475,9 @@ const safeIdentifier=(value:string,allowed:string[])=>{
   return '"'+value+'"';
 };
 
-async function storageObjectsQuery(env:Env,body:Record<string,any>){
+async function storageObjectsQuery(req:Request,env:Env,body:Record<string,any>){
+  const auth=await authenticate(req,env),perms=permissionsOf(auth.appMeta);
+  if(!isRoot(auth.row)&&!hasAny(perms,["hub_background_layout","presenter_background_layout","presenter_background_media","presenter_upload_background_images","presenter_upload_background_videos","presenter_song_presentation"]))return reply({error:"You do not have permission to list uploaded media."},403);
   if(!env.R2)return reply({error:"Cloudflare R2 binding is not configured."},503);
   const bucket=String(body.filters?.find((x:any)=>x.column==="bucket_id"&&x.op==="eq")?.value||"worship-backdrops");
   if(!["worship-backdrops","church-branding"].includes(bucket))return reply({error:"Unknown storage bucket."},400);
