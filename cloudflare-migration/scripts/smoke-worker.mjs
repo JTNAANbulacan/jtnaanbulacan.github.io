@@ -52,7 +52,8 @@ try {
   if (login.status !== 200 || !login.data.session?.access_token) throw new Error("Synthetic login failed: " + (login.data.error || login.status));
   userId = login.data.user.id;
   refreshToken = login.data.session.refresh_token;
-  let token = login.data.session.access_token;\n  accessToken = token;
+  let token = login.data.session.access_token;
+  accessToken = token;
   console.log("Bcrypt password verification and login: passed");
 
   const denied = await call("/api/access", {
