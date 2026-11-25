@@ -8,7 +8,7 @@
   "theme_color": "#0b0820",
   "icons": [
     {
-      "src": "https://uykbhdbtyghdnfhgpctv.supabase.co/storage/v1/object/public/church-branding/church-logo.jpg",
+      "src": "https://jtnaan-cloudflare-api-staging.raldmcihomes01.workers.dev/api/storage/church-branding/church-logo.jpg",
       "sizes": "512x512",
       "type": "image/jpeg",
       "purpose": "any"
