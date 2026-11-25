@@ -123,7 +123,7 @@ const now = () => new Date().toISOString();
 const reply = (body: unknown, status = 200, origin = "https://jtnaanbulacan.github.io") => new Response(JSON.stringify(body), {
   status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store",
     "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "authorization, content-type",
-    "Access-Control-Allow-Methods": "POST, GET, OPTIONS", "Vary": "Origin" }
+    "Access-Control-Allow-Methods": "POST, GET, PUT, OPTIONS", "Vary": "Origin" }
 });
 const digest = async (value: string) => {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -522,7 +522,42 @@ async function storageAction(req:Request,env:Env,url:URL){
   return reply({error:"Method not allowed."},405);
 }
 
-async function dataAction(req:Request,env:Env){
+
+async function realtimeAction(req:Request,env:Env,url:URL){
+  const path=url.pathname;
+  if(path==="/api/realtime/snapshot"&&req.method==="POST"){
+    const body=await req.json() as Record<string,any>;
+    const filters=body.filter?(()=>{const m=String(body.filter).match(/^([a-zA-Z_]+)=eq\.(.+)$/);return m?[{column:m[1],op:"eq",value:m[2]}]:[]})():[];
+    const proxy=new Request(url.toString(),{method:"POST",headers:req.headers,body:JSON.stringify({schema:"public",table:body.table,operation:"select",columns:"*",filters,orders:[],limit:200})});
+    return dataAction(proxy,env);
+  }
+  if(path==="/api/realtime/broadcast"&&req.method==="POST"){
+    const auth=await authenticate(req,env),body=await req.json() as {channel?:string;payload?:unknown};
+    const channel=String(body.channel||"");if(!channel||channel.length>120)return reply({error:"Invalid channel."},400);
+    await env.DB.prepare("INSERT INTO realtime_broadcasts (channel,payload,created_at) VALUES (?,?,?)").bind(channel,JSON.stringify(body.payload??{}),now()).run();
+    return reply({ok:true});
+  }
+  if(path==="/api/realtime/broadcast"&&req.method==="GET"){
+    const auth=await authenticate(req,env),channel=url.searchParams.get("channel")||"",since=Number(url.searchParams.get("since")||0);
+    const rows=await env.DB.prepare("SELECT id,payload,created_at FROM realtime_broadcasts WHERE channel=? AND id>? ORDER BY id ASC LIMIT 100").bind(channel,since).all<{id:number;payload:string;created_at:string}>();
+    return reply({data:(rows.results||[]).map(x=>({id:x.id,payload:parse(x.payload,{}),created_at:x.created_at}))});
+  }
+  if(path==="/api/realtime/presence"&&req.method==="POST"){
+    const auth=await authenticate(req,env),body=await req.json() as {channel?:string;state?:unknown};
+    const channel=String(body.channel||"");if(!channel||channel.length>120)return reply({error:"Invalid channel."},400);
+    await env.DB.prepare("INSERT INTO realtime_presence(channel,user_id,state,updated_at) VALUES (?,?,?,?) ON CONFLICT(channel,user_id) DO UPDATE SET state=excluded.state,updated_at=excluded.updated_at")
+      .bind(channel,auth.row.user_id,JSON.stringify(body.state??{}),now()).run();
+    return reply({ok:true});
+  }
+  if(path==="/api/realtime/presence"&&req.method==="GET"){
+    const auth=await authenticate(req,env),channel=url.searchParams.get("channel")||"";
+    const rows=await env.DB.prepare("SELECT user_id,state FROM realtime_presence WHERE channel=? AND updated_at>?").bind(channel,new Date(Date.now()-30000).toISOString()).all<{user_id:string;state:string}>();
+    const data:Record<string,unknown>={};for(const row of rows.results||[])data[row.user_id]=parse(row.state,{});
+    return reply({data});
+  }
+  return reply({error:"Not found."},404);
+}
+\nasync function dataAction(req:Request,env:Env){
   const body=await req.json() as Record<string,any>;
   const schema=String(body.schema||"public"),table=String(body.table||""),op=String(body.operation||"select");
   if(schema==="storage"&&table==="objects"&&op==="select")return await storageObjectsQuery(env,body);
@@ -589,7 +624,7 @@ export default {
     if (origin && origin !== allowed) return reply({ error: "Origin not allowed." }, 403, allowed);
     try {
       const url = new URL(req.url);
-      if (url.pathname.startsWith("/api/storage/")) return await storageAction(req, env, url);
+      if (url.pathname.startsWith("/api/storage/")) return await storageAction(req, env, url);\n      if (url.pathname.startsWith("/api/realtime/")) return await realtimeAction(req, env, url);
       if (req.method !== "POST") return reply({ error: "Method not allowed." }, 405, allowed);
       if (url.pathname === "/api/auth") return await authAction(req, env);
       if (url.pathname === "/api/data") return await dataAction(req, env);
