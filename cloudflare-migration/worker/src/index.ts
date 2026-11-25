@@ -500,7 +500,7 @@ async function storageAction(req:Request,env:Env,url:URL){
     await env.R2.delete(body.paths.map(p=>bucket+"/"+String(p).replace(/^\/+/, "")));
     return reply({data:body.paths.map(name=>({name})),error:null});
   }
-  if(parts[2]==="list"&&req.method==="POST")return await storageObjectsQuery(env,await req.json() as Record<string,any>);
+  if(parts[2]==="list"&&req.method==="POST")return await storageObjectsQuery(req,env,await req.json() as Record<string,any>);
   if(parts.length<4)return reply({error:"A storage object path is required."},400);
   const bucket=decodeURIComponent(parts[2]);
   if(!["worship-backdrops","church-branding"].includes(bucket))return reply({error:"Unknown storage bucket."},404);
