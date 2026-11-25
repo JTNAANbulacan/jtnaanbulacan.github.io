@@ -646,8 +646,20 @@ async function dataAction(req:Request,env:Env){
           insertedIds.push(String(record.id));
         }
         if(table==="worship_songs"){
+          // Supabase generated UUIDs and timestamps for new song rows.
+          // D1 has no equivalent defaults in this imported schema.
+          if(!record.id)record.id=crypto.randomUUID();
           if(!record.created_at)record.created_at=now();
           if(!record.updated_at)record.updated_at=record.created_at;
+        }
+        if(table==="worship_playlists"){
+          // Preserve the legacy Supabase insert defaults for Service Dates.
+          if(!record.id)record.id=crypto.randomUUID();
+          if(!record.created_at)record.created_at=now();
+        }
+        if(table==="worship_playlist_songs"){
+          // Every song-to-Service-Date link needs its own stable row ID.
+          if(!record.id)record.id=crypto.randomUUID();
         }
         const keys=Object.keys(record);
         if(!keys.length)throw new Error("Empty insert payload.");
