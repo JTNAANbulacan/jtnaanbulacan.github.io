@@ -7,6 +7,9 @@ on:
     paths:
       - "cloudflare-migration/worker/src/**"
       - "cloudflare-migration/worker/package.json"
+      - "cloudflare-migration/client/**"
+      - "worship-team-hub/**"
+      - "presenter/**"
       - ".github/workflows/cloudflare-staging-deploy.yml"
 
 permissions:
@@ -28,6 +31,15 @@ jobs:
       - name: Install Worker dependencies
         working-directory: cloudflare-migration/worker
         run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Prepare migrated static app preview
+        working-directory: cloudflare-migration/worker
+        run: |
+          set -euo pipefail
+          rm -rf staging-assets
+          mkdir -p staging-assets/cloudflare-migration/client
+          cp -a ../../worship-team-hub staging-assets/
+          cp -a ../../presenter staging-assets/
+          cp ../../cloudflare-migration/client/supabase-compat.js staging-assets/cloudflare-migration/client/
       - name: Rebuild isolated staging config
         working-directory: cloudflare-migration/worker
         run: |
@@ -51,6 +63,11 @@ jobs:
           [[r2_buckets]]
           binding = "R2"
           bucket_name = "jtnaan-media-staging"
+
+          [assets]
+          directory = "staging-assets"
+          binding = "ASSETS"
+          run_worker_first = true
 
           [vars]
           ALLOWED_ORIGIN = "https://jtnaanbulacan.github.io"
