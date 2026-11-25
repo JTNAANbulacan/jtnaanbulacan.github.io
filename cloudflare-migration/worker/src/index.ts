@@ -485,10 +485,11 @@ const safeIdentifier=(value:string,allowed:string[])=>{
 
 async function storageObjectsQuery(req:Request,env:Env,body:Record<string,any>){
   const auth=await authenticate(req,env),perms=permissionsOf(auth.appMeta);
-  if(!isRoot(auth.row)&&!hasAny(perms,["hub_background_layout","presenter_background_layout","presenter_background_media","presenter_upload_background_images","presenter_upload_background_videos","presenter_song_presentation"]))return reply({error:"You do not have permission to list uploaded media."},403);
   if(!env.R2)return reply({error:"Cloudflare R2 binding is not configured."},503);
   const bucket=String(body.filters?.find((x:any)=>x.column==="bucket_id"&&x.op==="eq")?.value||"worship-backdrops");
   if(!["worship-backdrops","church-branding"].includes(bucket))return reply({error:"Unknown storage bucket."},400);
+  const canList=bucket==="church-branding"?hasAny(perms,["presenter_branding"]):hasAny(perms,["hub_background_layout","presenter_background_layout","presenter_background_media","presenter_upload_background_images","presenter_upload_background_videos","presenter_upload_service_media","presenter_upload_service_documents","presenter_song_presentation"]);
+  if(!isRoot(auth.row)&&!canList)return reply({error:"You do not have permission to list uploaded media."},403);
   const prefix=bucket+"/";
   const listed=await env.R2.list({prefix,limit:1000});
   const rows=(listed.objects||[]).map(o=>({name:o.key.slice(prefix.length),metadata:o.customMetadata||{},bucket_id:bucket}));
@@ -523,11 +524,31 @@ async function storageAction(req:Request,env:Env,url:URL){
   if(req.method==="PUT"){
     const auth=await authenticate(req,env),perms=permissionsOf(auth.appMeta);
     const isBrand=bucket==="church-branding";
-    const allowed=isRoot(auth.row)||(isBrand?hasAny(perms,["presenter_branding"]):hasAny(perms,["hub_background_layout","presenter_background_media","presenter_upload_background_images","presenter_upload_background_videos","presenter_upload_service_media","presenter_upload_service_documents"]));
-    if(!allowed)return reply({error:"You do not have permission to upload to this storage area."},403);
+    const contentType=(req.headers.get("X-Content-Type")||"application/octet-stream").split(";")[0].trim().toLowerCase();
+    const path=key.slice(bucket.length+1);
+    const isServiceMedia=path.startsWith("service-flow-media/");
+    const isServiceDocument=path.startsWith("service-flow/");
+    const imageTypes=["image/jpeg","image/png","image/webp","image/gif"];
+    const videoTypes=["video/mp4","video/webm","video/quicktime"];
+    const documentTypes=["application/pdf","application/vnd.openxmlformats-officedocument.presentationml.presentation"];
+    const isImage=imageTypes.includes(contentType),isVideo=videoTypes.includes(contentType),isDocument=documentTypes.includes(contentType);
+    const size=Number(req.headers.get("Content-Length")||0);
+    if(size>100*1024*1024)return reply({error:"Uploads are limited to 100 MB."},413);
+    if(isBrand){
+      if(!isRoot(auth.row)&&!perms.has("presenter_branding"))return reply({error:"You do not have permission to upload church branding."},403);
+    }else if(isServiceMedia){
+      if(!isImage&&!isVideo)return reply({error:"Service Flow media must be JPG, PNG, WebP, GIF, MP4, WebM, or MOV."},415);
+      if(!isRoot(auth.row)&&!hasAny(perms,["presenter_service_flow","presenter_upload_service_media"]))return reply({error:"You do not have permission to upload Service Flow media."},403);
+    }else if(isServiceDocument){
+      if(!isDocument)return reply({error:"Service Flow documents must be PDF or PPTX."},415);
+      if(!isRoot(auth.row)&&!hasAny(perms,["presenter_service_flow","presenter_upload_service_documents"]))return reply({error:"You do not have permission to upload Service Flow documents."},403);
+    }else{
+      if(!isImage&&!isVideo)return reply({error:"Backgrounds must be JPG, PNG, WebP, GIF, MP4, WebM, or MOV."},415);
+      const permission=isImage?["hub_background_layout","presenter_background_media","presenter_upload_background_images"]:["hub_background_layout","presenter_background_media","presenter_upload_background_videos"];
+      if(!isRoot(auth.row)&&!hasAny(perms,permission))return reply({error:"You do not have permission to upload this background media type."},403);
+    }
     const upsert=req.headers.get("X-Upsert")==="true";
     if(!upsert&&await env.R2.get(key))return reply({error:"A file already exists at this path."},409);
-    const contentType=req.headers.get("X-Content-Type")||"application/octet-stream";
     await env.R2.put(key,req.body,{httpMetadata:{contentType},customMetadata:{bucket,uploadedBy:auth.row.user_id}});
     return reply({data:{path:key.slice(bucket.length+1)},error:null});
   }
