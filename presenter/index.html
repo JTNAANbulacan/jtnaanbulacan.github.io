@@ -783,31 +783,41 @@ async function deletePlaylist(){
  finally{$('deletePlaylist').disabled=!canAny('presenter_service_order','presenter_delete_service_date')||!playlists.length;}
 }
 async function removeServiceSong(linkId){if(!canAny('presenter_service_order','presenter_remove_service_songs'))return alert('Your account does not have Remove Service Songs permission.');if(!(await confirmCenter('Remove this song from this Service Date? The song and its lyrics/chords will remain in the shared song library.','Remove song from Service Date','Remove')))return;const row=links.find(x=>x.id===linkId);const {error}=await db.from('worship_playlist_songs').delete().eq('id',linkId);if(error){setStatus('Could not remove song: '+error.message);return}links=links.filter(x=>x.id!==linkId);if(row?.song_id===selected?.id){selected=null;sections=[];sectionIndex=0;slideIndex=0;if(ctl())await saveState({section_index:0,slide_index:0,custom_slide:null},{song_id:null,song_index:0,scroll_position:0})}render()}
+async function refreshPlaylistLinks(playlistId){
+ const result=await db.from('worship_playlist_songs').select('*').eq('playlist_id',playlistId).order('position');
+ if(result.error)throw new Error('Could not reload songs for this Service Date: '+result.error.message);
+ const fresh=Array.isArray(result.data)?result.data:[];
+ links=links.filter(x=>String(x.playlist_id)!==String(playlistId)).concat(fresh);
+ return fresh;
+}
 async function addSong(id){
  const playlistId=$('playlistSelect').value;
  if(!playlistId){const message='Choose a Service Date before adding a song.';setStatus(message);setSongDialogStatus(message,true);return false}
  if(!canAny('presenter_service_order','presenter_add_service_songs')){const message='Add Service Songs is disabled for this account. Ask the Super Admin to enable Presenter → Service Songs → Add songs from shared Song Library.';setStatus(message);setSongDialogStatus(message,true);return false}
- const existing=links.find(x=>x.playlist_id===playlistId&&x.song_id===id);
- if(existing){const message='This song is already in the selected Service Date.';setStatus(message);setSongDialogStatus(message,true);return false}
- const song=songs.find(x=>x.id===id);
+ const song=songs.find(x=>String(x.id)===String(id));
  if(!song){const message='The selected song could not be found in the loaded Song Library. Refresh the Presenter and try again.';setStatus(message);setSongDialogStatus(message,true);return false}
- const position=Math.max(-1,...links.filter(x=>x.playlist_id===playlistId).map(x=>Number(x.position)||0))+1;
- const link={id:crypto.randomUUID(),playlist_id:playlistId,song_id:id,position};
- const progress='Adding "'+song.title+'" to '+(playlists.find(x=>x.id===playlistId)?.name||'the selected Service Date')+'…';
- setStatus(progress);setSongDialogStatus(progress);
  try{
+  // Reconcile against the selected Service Date in the database, not a stale local array.
+  let serviceLinks=await refreshPlaylistLinks(playlistId);
+  const existing=serviceLinks.find(x=>String(x.song_id)===String(id));
+  if(existing){
+   render();
+   const message='"'+song.title+'" is already saved in this Service Date. The playlist has been refreshed.';
+   setStatus(message);setSongDialogStatus(message);
+   return false;
+  }
+  const position=Math.max(-1,...serviceLinks.map(x=>Number(x.position)||0))+1;
+  const link={id:crypto.randomUUID(),playlist_id:playlistId,song_id:id,position};
+  const progress='Adding "'+song.title+'" to '+(playlists.find(x=>x.id===playlistId)?.name||'the selected Service Date')+'…';
+  setStatus(progress);setSongDialogStatus(progress);
   const inserted=await db.from('worship_playlist_songs').insert(link);
   if(inserted.error)throw new Error(inserted.error.message||'The playlist entry could not be saved.');
-  const verified=await db.from('worship_playlist_songs').select('*').eq('playlist_id',playlistId).eq('song_id',id).maybeSingle();
-  if(verified.error)throw new Error('The insert was sent, but the saved playlist entry could not be verified: '+verified.error.message);
-  if(!verified.data)throw new Error('The database did not return the new playlist entry. The song was not confirmed as added.');
-  links=links.filter(x=>!(x.playlist_id===playlistId&&x.song_id===id));
-  links.push(verified.data);
-  $('librarySearch').value='';
-  if($('dialogSearch'))$('dialogSearch').value='';
+  serviceLinks=await refreshPlaylistLinks(playlistId);
+  const saved=serviceLinks.find(x=>String(x.song_id)===String(id));
+  if(!saved)throw new Error('The insert was sent, but the song is not present when the Service Date was reloaded. The app could not confirm that it was saved.');
   render();
   await chooseSong(id);
-  const success='✓ "'+song.title+'" was added to '+(playlists.find(x=>x.id===playlistId)?.name||'the selected Service Date')+'.';
+  const success='✓ "'+song.title+'" is saved in '+(playlists.find(x=>x.id===playlistId)?.name||'the selected Service Date')+'.';
   setStatus(success);setSongDialogStatus(success);
   return true;
  }catch(e){
