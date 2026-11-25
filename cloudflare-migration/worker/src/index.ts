@@ -5,7 +5,7 @@ interface R2Bucket {
   put(key:string,value:ReadableStream|ArrayBuffer|ArrayBufferView|string,options?:Record<string,unknown>):Promise<unknown>;
   get(key:string):Promise<{body:ReadableStream;httpMetadata?:Record<string,string>}|null>;
   delete(keys:string|string[]):Promise<void>;
-  list(options?:Record<string,unknown>):Promise<{objects:Array<{key:string;size:number;uploaded:Date}>;truncated:boolean;cursor?:string}>;
+  list(options?:Record<string,unknown>):Promise<{objects:Array<{key:string;size:number;uploaded:Date;customMetadata?:Record<string,string>;httpMetadata?:Record<string,string>}>;truncated:boolean;cursor?:string}>;
 }
 interface Env {
   DB: D1Database;
@@ -472,10 +472,59 @@ const safeIdentifier=(value:string,allowed:string[])=>{
   if(!allowed.includes(value))throw new Error("Unsupported database column: "+value);
   return '"'+value+'"';
 };
-async function dataAction(req:Request,env:Env){
+
+async function storageObjectsQuery(env:Env,body:Record<string,any>){
+  if(!env.R2)return reply({error:"Cloudflare R2 binding is not configured."},503);
+  const bucket=String(body.filters?.find((x:any)=>x.column==="bucket_id"&&x.op==="eq")?.value||"worship-backdrops");
+  if(!["worship-backdrops","church-branding"].includes(bucket))return reply({error:"Unknown storage bucket."},400);
+  const prefix=bucket+"/";
+  const listed=await env.R2.list({prefix,limit:1000});
+  const rows=(listed.objects||[]).map(o=>({name:o.key.slice(prefix.length),metadata:o.customMetadata||{},bucket_id:bucket}));
+  return reply({data:rows,error:null});
+}
+async function storageAction(req:Request,env:Env,url:URL){
+  if(!env.R2)return reply({error:"Cloudflare R2 binding is not configured."},503);
+  const parts=url.pathname.split("/").filter(Boolean);
+  if(parts[0]!=="api"||parts[1]!=="storage")return reply({error:"Not found."},404);
+  if(parts[2]==="remove"&&req.method==="POST"){
+    const auth=await authenticate(req,env),perms=permissionsOf(auth.appMeta);
+    const body=await req.json() as {bucket?:string;paths?:string[]};
+    const bucket=String(body.bucket||"");
+    if(!["worship-backdrops","church-branding"].includes(bucket)||!Array.isArray(body.paths))return reply({error:"Invalid storage removal request."},400);
+    const canDelete=isRoot(auth.row)||hasAny(perms,["hub_background_layout","presenter_background_media","presenter_delete_backgrounds","presenter_dedupe_backgrounds","presenter_branding"]);
+    if(!canDelete)return reply({error:"You do not have permission to delete uploaded media."},403);
+    await env.R2.delete(body.paths.map(p=>bucket+"/"+String(p).replace(/^\/+/, "")));
+    return reply({data:body.paths.map(name=>({name})),error:null});
+  }
+  if(parts[2]==="list"&&req.method==="POST")return await storageObjectsQuery(env,await req.json() as Record<string,any>);
+  if(parts.length<4)return reply({error:"A storage object path is required."},400);
+  const bucket=decodeURIComponent(parts[2]);
+  if(!["worship-backdrops","church-branding"].includes(bucket))return reply({error:"Unknown storage bucket."},404);
+  const key=bucket+"/"+parts.slice(3).map(decodeURIComponent).join("/");
+  if(req.method==="GET"){
+    const object=await env.R2.get(key);
+    if(!object)return reply({error:"File not found."},404);
+    const headers=new Headers({"Cache-Control":"public, max-age=3600","Access-Control-Allow-Origin":"*"});
+    if(object.httpMetadata?.contentType)headers.set("Content-Type",object.httpMetadata.contentType);
+    return new Response(object.body,{headers});
+  }
+  if(req.method==="PUT"){
+    const auth=await authenticate(req,env),perms=permissionsOf(auth.appMeta);
+    const isBrand=bucket==="church-branding";
+    const allowed=isRoot(auth.row)||(isBrand?hasAny(perms,["presenter_branding"]):hasAny(perms,["hub_background_layout","presenter_background_media","presenter_upload_background_images","presenter_upload_background_videos","presenter_upload_service_media","presenter_upload_service_documents"]));
+    if(!allowed)return reply({error:"You do not have permission to upload to this storage area."},403);
+    const upsert=req.headers.get("X-Upsert")==="true";
+    if(!upsert&&await env.R2.get(key))return reply({error:"A file already exists at this path."},409);
+    const contentType=req.headers.get("X-Content-Type")||"application/octet-stream";
+    await env.R2.put(key,req.body,{httpMetadata:{contentType},customMetadata:{bucket,uploadedBy:auth.row.user_id}});
+    return reply({data:{path:key.slice(bucket.length+1)},error:null});
+  }
+  return reply({error:"Method not allowed."},405);
+}
+\nasync function dataAction(req:Request,env:Env){
   const body=await req.json() as Record<string,any>;
   const schema=String(body.schema||"public"),table=String(body.table||""),op=String(body.operation||"select");
-  const allowed=TABLES[table];
+  if(schema==="storage"&&table==="objects"&&op==="select")return await storageObjectsQuery(env,body);\n  const allowed=TABLES[table];
   if(schema!=="public"||!allowed)return reply({error:"Unsupported table or schema."},400);
   if(!["select","insert","update","delete","upsert"].includes(op))return reply({error:"Unsupported operation."},400);
   let auth:null|{row:AuthRow;appMeta:Record<string,unknown>}=null;
@@ -538,7 +587,7 @@ export default {
     if (origin && origin !== allowed) return reply({ error: "Origin not allowed." }, 403, allowed);
     try {
       const url = new URL(req.url);
-      if (req.method !== "POST") return reply({ error: "Method not allowed." }, 405, allowed);
+      if (url.pathname.startsWith("/api/storage/")) return await storageAction(req, env, url);\n      if (req.method !== "POST") return reply({ error: "Method not allowed." }, 405, allowed);
       if (url.pathname === "/api/auth") return await authAction(req, env);
       if (url.pathname === "/api/data") return await dataAction(req, env);
       if (url.pathname === "/api/access") return await accessAction(req, env);
