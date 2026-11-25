@@ -220,7 +220,7 @@ async function authAction(req: Request, env: Env) {
     ]);
     row.last_sign_in_at = timestamp;
     const session = await issueSession(env, row, appMeta, userMeta);
-    return reply({ session, user: { id: row.user_id, username: row.username, role: row.role, must_change_password: appMeta.must_change_password === true } });
+    return reply({ session, user: { id: row.user_id, username: row.username, role: isRoot(row) ? "super_admin" : row.role, must_change_password: appMeta.must_change_password === true } });
   }
   if (action === "refresh") {
     const refresh = String(body.refresh_token || "");
