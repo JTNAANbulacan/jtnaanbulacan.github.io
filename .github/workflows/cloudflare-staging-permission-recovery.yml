@@ -1,6 +1,10 @@
 name: Restore staging account permissions from source
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - cloudflare-migration-prep
+    paths:
+      - ".github/workflows/cloudflare-staging-permission-recovery.yml"
 permissions:
   contents: read
 jobs:
