@@ -1105,7 +1105,7 @@ function wxRenderServiceMedia(root,st){
   root.replaceChildren();
   media=type==='video'?document.createElement('video'):document.createElement('img');
   media.dataset.wxServiceMedia='1';
-  media.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000';
+  media.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;background:#000;display:block;border:0;pointer-events:none';
   if(type==='video'){
    media.autoplay=true;media.loop=true;media.muted=true;media.defaultMuted=true;media.playsInline=true;
    media.setAttribute('autoplay','');media.setAttribute('loop','');media.setAttribute('muted','');
