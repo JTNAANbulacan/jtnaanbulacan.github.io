@@ -82,3 +82,4 @@ jobs:
           echo "Production app assets are deployed. GitHub Pages cutover is a separate step."
 
 # Re-deploy the preserved pre-regression production revision.
+# Rollback trigger: redeploy without the R2 range patch.
