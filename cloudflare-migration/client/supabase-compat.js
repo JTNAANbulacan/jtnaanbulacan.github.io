@@ -139,6 +139,7 @@ class Client {
     this.anonKey=anonKey||"";
     this.realtimeCache=new Map();
     this.listeners=new Set();
+    this.refreshPromise=null;
     this.session=parse(localStorage.getItem(SESSION_KEY),null);
     this.userId=this.session?.user?.id||null;
     this.auth={
@@ -155,7 +156,23 @@ class Client {
   persist(){localStorage.setItem(SESSION_KEY,json(this.session));this.userId=this.session?.user?.id||null;}
   setLocalSession(session,event){this.session=session||null;this.persist();for(const cb of this.listeners){try{cb(event,this.session)}catch{}}}
   clearSession(event){this.session=null;this.persist();for(const cb of this.listeners){try{cb(event,null)}catch{}}}
+  async ensureFreshSession(){
+    const session=this.session;
+    if(!session?.refresh_token)return;
+    const claims=decodeJwt(session.access_token||"");
+    const expiresAt=Number(session.expires_at||claims.exp||0);
+    if(expiresAt>Date.now()/1000+90)return;
+    if(this.refreshPromise)return this.refreshPromise;
+    this.refreshPromise=(async()=>{
+      const response=await fetch(this.baseUrl+"/api/auth",{method:"POST",headers:{"Content-Type":"application/json","apikey":this.anonKey},body:json({action:"refresh",refresh_token:session.refresh_token})});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok||data?.error||!data?.session?.access_token)throw new Error(data?.error?.message||data?.error||"Your session expired. Please sign in again.");
+      this.setLocalSession(data.session,"TOKEN_REFRESHED");
+    })();
+    try{await this.refreshPromise;}finally{this.refreshPromise=null;}
+  }
   async request(path,{method="GET",body,query}={}){
+    if(path!=="/api/auth")await this.ensureFreshSession();
     const url=new URL(this.baseUrl+path);
     if(query)for(const [k,v] of Object.entries(query))url.searchParams.set(k,String(v));
     const headers={"Content-Type":"application/json","apikey":this.anonKey};
@@ -173,7 +190,33 @@ class Client {
     const client=this;
     return {
       getPublicUrl(path){return {data:{publicUrl:client.baseUrl+"/api/storage/"+encodeURIComponent(bucket)+"/"+path.split("/").map(encodeURIComponent).join("/")}}},
-      upload:async(path,file,options={})=>{try{const url=new URL(client.baseUrl+"/api/storage/"+encodeURIComponent(bucket)+"/"+path.split("/").map(encodeURIComponent).join("/"));const headers={Authorization:client.session?.access_token?"Bearer "+client.session.access_token:"", "X-Content-Type":options.contentType||file.type||"application/octet-stream","X-Upsert":String(!!options.upsert)};const res=await fetch(url,{method:"PUT",headers,body:file});const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.error||"Upload failed");return {data,error:null}}catch(e){return {data:null,error:{message:e.message}}}},
+      upload:async(path,file,options={})=>{try{
+        await client.ensureFreshSession();
+        const url=new URL(client.baseUrl+"/api/storage/"+encodeURIComponent(bucket)+"/"+path.split("/").map(encodeURIComponent).join("/"));
+        const xhr=new XMLHttpRequest();
+        const result=await new Promise((resolve,reject)=>{
+          xhr.open("PUT",url.toString(),true);
+          if(client.session?.access_token)xhr.setRequestHeader("Authorization","Bearer "+client.session.access_token);
+          xhr.setRequestHeader("X-Content-Type",options.contentType||file.type||"application/octet-stream");
+          xhr.setRequestHeader("X-Upsert",String(!!options.upsert));
+          xhr.upload.onprogress=event=>{
+            if(typeof options.onUploadProgress==="function"&&event.lengthComputable){
+              const percent=Math.max(0,Math.min(100,Math.floor(event.loaded/event.total*100)));
+              try{options.onUploadProgress({loaded:event.loaded,total:event.total,percent})}catch{}
+            }
+          };
+          xhr.onerror=()=>reject(new Error("Network error while uploading to Cloudflare R2."));
+          xhr.onabort=()=>reject(new Error("Upload was cancelled."));
+          xhr.onload=()=>{
+            let data={};try{data=JSON.parse(xhr.responseText||"{}")}catch{}
+            if(xhr.status<200||xhr.status>=300)reject(new Error(data.error||("Upload failed ("+xhr.status+")")));
+            else resolve(data);
+          };
+          xhr.send(file);
+        });
+        if(typeof options.onUploadProgress==="function")options.onUploadProgress({loaded:file.size,total:file.size,percent:100});
+        return {data:result.data,error:null};
+      }catch(e){return {data:null,error:{message:e.message}}}},
       remove:async(paths)=>{try{const data=await client.request("/api/storage/remove",{method:"POST",body:{bucket,paths}});return {data,error:null}}catch(e){return {data:null,error:{message:e.message}}}}
     }
   }

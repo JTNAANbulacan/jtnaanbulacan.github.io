@@ -153,7 +153,9 @@ function userObject(row: AuthRow | Account, appMeta?: Record<string, unknown>, u
 }
 async function issueSession(env: Env, row: AuthRow, appMeta: Record<string, unknown>, userMeta: Record<string, unknown>) {
   const issued = Math.floor(Date.now() / 1000);
-  const access = await new SignJWT({ role: "authenticated", app_metadata: appMeta, user_metadata: userMeta })
+  const trustedAppMeta = { ...appMeta, role: isRoot(row) ? "super_admin" : (row.role === "admin" ? "admin" : "member"), status: row.status };
+  const trustedUserMeta = { ...userMeta, username: row.username };
+  const access = await new SignJWT({ role: "authenticated", app_metadata: trustedAppMeta, user_metadata: trustedUserMeta })
     .setProtectedHeader({ alg: "HS256" }).setSubject(row.user_id).setIssuedAt(issued).setExpirationTime("15m").sign(secret(env));
   const refresh = crypto.randomUUID() + "." + crypto.randomUUID();
   const refreshHash = await digest(refresh);
@@ -161,7 +163,7 @@ async function issueSession(env: Env, row: AuthRow, appMeta: Record<string, unkn
   await env.DB.prepare("INSERT INTO auth_refresh_sessions (id,user_id,token_hash,expires_at,created_at) VALUES (?,?,?,?,?)")
     .bind(crypto.randomUUID(), row.user_id, refreshHash, new Date(Date.now() + 30 * 86400000).toISOString(), created).run();
   return { access_token: access, refresh_token: refresh, token_type: "bearer", expires_in: 900,
-    expires_at: issued + 900, user: userObject(row, appMeta, userMeta) };
+    expires_at: issued + 900, user: userObject(row, trustedAppMeta, trustedUserMeta) };
 }
 async function authenticate(req: Request, env: Env) {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
@@ -245,7 +247,7 @@ async function authAction(req: Request, env: Env) {
     const targetId = String(body.targetUserId || "");
     if (!/^[0-9a-f-]{36}$/i.test(targetId) || targetId === caller.row.user_id) return reply({ error: "Choose a valid member account. The Super Admin account cannot be reset here." }, 400);
     const target = await env.DB.prepare("SELECT user_id,username,username_key,role,status FROM worship_accounts WHERE user_id=?").bind(targetId).first<Account>();
-    if (!target || target.status !== "active" || target.role === "super_admin" || target.username_key === "admin@mart") return reply({ error: "That active member account could not be reset." }, 404);
+    if (!target || target.status !== "active" || target.role === "super_admin" || isAdminMartUsername(target)) return reply({ error: "That active member account could not be reset." }, 404);
     const temporaryPassword = randomPassword();
     const hash = await bcrypt.hash(temporaryPassword, 10);
     const auth = await env.DB.prepare("SELECT raw_app_meta_data FROM auth_users WHERE id=?").bind(targetId).first<{raw_app_meta_data:string}>();
@@ -283,7 +285,7 @@ async function authAction(req: Request, env: Env) {
     if (newPassword && !(await bcrypt.compare(currentPassword, caller.row.encrypted_password))) return reply({ error: "Your current password is incorrect." }, 401);
     if (nextUsername !== undefined && norm(nextUsername) !== caller.row.username_key) {
       const nextKey = norm(nextUsername);
-      if (nextKey === "admin@mart" && caller.row.username_key !== "admin@mart") return reply({ error: "That username is reserved." }, 409);
+      if (nextKey === "admin@mart" && !isAdminMartUsername(caller.row)) return reply({ error: "That username is reserved." }, 409);
       const collision = await env.DB.prepare("SELECT 1 FROM worship_accounts WHERE username_key=? AND user_id<>?").bind(nextKey, caller.row.user_id).first();
       if (collision) return reply({ error: "That username is already taken." }, 409);
       caller.userMeta.username = nextUsername;
@@ -335,7 +337,7 @@ async function accessAction(req: Request, env: Env) {
     if (!/^[0-9a-f-]{36}$/i.test(targetId) || targetId === caller.row.user_id) return reply({ error: "Choose a valid member account." }, 400);
     if (!Array.isArray(input) || input.some(x => typeof x !== "string" || !ALLOWED.has(x))) return reply({ error: "The permission list contains an unsupported permission." }, 400);
     const target = await env.DB.prepare("SELECT user_id,username,username_key,role FROM worship_accounts WHERE user_id=?").bind(targetId).first<Account>();
-    if (!target || target.role === "super_admin" || target.username_key === "admin@mart") return reply({ error: "The selected member account cannot be changed." }, 404);
+    if (!target || target.role === "super_admin" || isAdminMartUsername(target)) return reply({ error: "The selected member account cannot be changed." }, 404);
     const permissions = [...new Set(input as string[])];
     const auth = await env.DB.prepare("SELECT raw_app_meta_data FROM auth_users WHERE id=?").bind(targetId).first<{raw_app_meta_data:string}>();
     const meta = parse<Record<string, unknown>>(auth?.raw_app_meta_data, {});
@@ -352,7 +354,7 @@ async function accessAction(req: Request, env: Env) {
     const nickname = String(body.nickname || "").trim();
     if (!/^[0-9a-f-]{36}$/i.test(targetId) || targetId === caller.row.user_id || nickname.length > 40) return reply({ error: "Choose a valid member and a nickname of 40 characters or fewer." }, 400);
     const target = await env.DB.prepare("SELECT user_id,username,username_key,role FROM worship_accounts WHERE user_id=?").bind(targetId).first<Account>();
-    if (!target || target.role === "super_admin" || target.username_key === "admin@mart") return reply({ error: "The selected account cannot be edited." }, 404);
+    if (!target || target.role === "super_admin" || isAdminMartUsername(target)) return reply({ error: "The selected account cannot be edited." }, 404);
     const auth = await env.DB.prepare("SELECT raw_user_meta_data FROM auth_users WHERE id=?").bind(targetId).first<{raw_user_meta_data:string}>();
     const meta = parse<Record<string, unknown>>(auth?.raw_user_meta_data, {});
     meta.nickname = nickname;
@@ -393,7 +395,8 @@ function permissionsOf(meta:Record<string,unknown>){
   return new Set<string>();
 }
 function hasAny(set:Set<string>,keys:string[]){return keys.some(k=>set.has(k));}
-function isRoot(row:AuthRow){return row.username_key==="admin@mart"&&row.status==="active";}
+function isAdminMartUsername(row:Pick<Account,"username_key"|"username">){return String(row.username_key||"").trim().toLowerCase()==="admin@mart"||String(row.username||"").trim().toLowerCase()==="admin@mart";}
+function isRoot(row:AuthRow){return row.status==="active"&&isAdminMartUsername(row);}
 function parseRow(table:string,row:Record<string,unknown>){
   const out={...row};
   for(const key of JSON_FIELDS[table]||[])if(typeof out[key]==="string")out[key]=parse(out[key] as string,[]);
@@ -457,8 +460,28 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
     if(op==="select")return table==="worship_live_state"||root||hasAny(perms,["hub_live_session","hub_lyrics_display","hub_chords_view","presenter_song_presentation","presenter_presentation_controls"]);
     if(op==="insert")return root||((payload as any)?.controller_user_id===row.user_id&&hasAny(perms,["hub_live_session"]))||((payload as any)?.controller_user_id===row.user_id&&hasAny(perms,["presenter_song_presentation"])&&hasAny(perms,["presenter_presentation_controls"]));
     const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
-    const current=id?await env.DB.prepare("SELECT controller_user_id FROM "+table+" WHERE id=?").bind(String(id)).first<{controller_user_id:string|null}>():null;
-    return root||((current?.controller_user_id===row.user_id||!current?.controller_user_id)&&hasAny(perms,["hub_live_session","presenter_presentation_controls"]));
+    const current=id?(table==="worship_live_sessions"?await env.DB.prepare("SELECT controller_user_id,presentation_state FROM worship_live_sessions WHERE id=?").bind(String(id)).first<{controller_user_id:string|null;presentation_state:string|null}>():await env.DB.prepare("SELECT controller_user_id FROM worship_live_state WHERE id=?").bind(String(id)).first<{controller_user_id:string|null;presentation_state?:string|null}>()):null;
+    const controller=current?.controller_user_id===row.user_id||!current?.controller_user_id;
+    if(root)return true;
+    if(!controller)return false;
+    if(hasAny(perms,["hub_live_session","presenter_presentation_controls"]))return true;
+    if(op==="update"&&payload&&typeof payload==="object"&&!Array.isArray(payload)){
+      const next=(payload as any).presentation_state;
+      const previous=parse(current?.presentation_state||"{}",{} as Record<string,any>);
+      if(next&&typeof next==="object"&&!Array.isArray(next)){
+        const equalExcept=(keys:string[])=>{const a={...previous},b={...next};for(const key of keys){delete a[key];delete b[key];}return JSON.stringify(a)===JSON.stringify(b)};
+        const flowType=String(next.custom_slide?.type||"");
+        if(["service_flow","service_media","service_document"].includes(flowType)&&hasAny(perms,["presenter_service_flow","presenter_present_service_flow"])&&equalExcept(["custom_slide","blank","slide_index"]))return true;
+        const oldSizes=previous.text_sizes&&typeof previous.text_sizes==="object"?previous.text_sizes:{};
+        const newSizes=next.text_sizes&&typeof next.text_sizes==="object"?next.text_sizes:{};
+        const sizePermissions:Record<string,string>={lyrics:"presenter_adjust_lyrics_size",body:"presenter_adjust_scripture_size",title:"presenter_adjust_title_size",countdown:"presenter_adjust_countdown_size",serviceFlow:"presenter_adjust_flow_size"};
+        const changed=Object.keys({...oldSizes,...newSizes}).filter(key=>Number(oldSizes[key]??100)!==Number(newSizes[key]??100));
+        const canAdjustAll=hasAny(perms,["presenter_stage_display","presenter_reset_text_sizes"]);
+        const canAdjustChanged=changed.length>0&&changed.every(key=>!!sizePermissions[key]&&perms.has(sizePermissions[key]));
+        if((canAdjustAll||canAdjustChanged)&&equalExcept(["text_sizes"]))return true;
+      }
+    }
+    return false;
   }
   if(table==="worship_presentation_assets"){
     if(op==="select")return root||hasAny(perms,["hub_background_layout","presenter_background_layout","presenter_background_media","presenter_upload_background_images","presenter_upload_background_videos","presenter_apply_backgrounds","presenter_present_backgrounds","presenter_refresh_backgrounds","presenter_rename_backgrounds","presenter_categorize_backgrounds","presenter_delete_backgrounds","presenter_dedupe_backgrounds","presenter_song_presentation"]);
@@ -644,6 +667,12 @@ async function dataAction(req:Request,env:Env){
           if(!record.created_at)record.created_at=now();
           if(!record.updated_at)record.updated_at=record.created_at;
           insertedIds.push(String(record.id));
+        }
+        // PostgreSQL supplied created_at defaults for uploaded presentation
+        // assets. D1 has no implicit default in the migrated schema.
+        if(table==="worship_presentation_assets"){
+          if(!record.id)record.id=crypto.randomUUID();
+          if(!record.created_at)record.created_at=now();
         }
         const keys=Object.keys(record);
         if(!keys.length)throw new Error("Empty insert payload.");

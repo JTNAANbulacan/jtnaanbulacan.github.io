@@ -632,7 +632,7 @@ function confirmCenter(message,title='Please confirm',actionLabel='Delete'){
 }
 const WX_PARAMS=new URLSearchParams(location.search);const PORTAL_EMBED=WX_PARAMS.has('portal_embed');const WX_MONITOR=WX_PARAMS.has('wx_monitor');const WX_DISPLAY=WX_PARAMS.get('wx_display')||'';const WX_JOIN_CODE=WX_PARAMS.get('wx_join')||'';const WX_JOIN_ROLE=WX_PARAMS.get('wx_role')||'instrumentalist';let wxJoinApplied=false;let user=null,verifiedAccountRole=null,lists=[],songs=[],links=[],live=null,liveId=localStorage.getItem('wx_live_id')||null,active=null,current=null,saveFn=null,channel=null;
 const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const isSuperAdmin=()=>!!user&&(user.app_metadata?.role==='super_admin'||String(user.user_metadata?.username||'').trim().toLowerCase()==='admin@mart');
+const isSuperAdmin=()=>!!user&&user.app_metadata?.role==='super_admin'&&user.app_metadata?.status==='active';
 const hasPermission=key=>isSuperAdmin()||(Array.isArray(user?.app_metadata?.permissions)&&user.app_metadata.permissions.includes(key));
 const HUB_OPERATIONAL_PERMISSIONS=['hub_live_session','hub_song_library','hub_add_song','hub_lyrics_display','hub_setlist','hub_chords_view','hub_instrument_tuner','hub_countdown_timer','hub_background_layout','hub_settings_customization'];
 function hubFeatureAllowed(key){return isSuperAdmin()||hasPermission(key)}
@@ -662,7 +662,7 @@ async function loadHubMaintenance(){const {data,error}=await db.from('worship_ap
 function applyHubMaintenance(){const gate=$('hubMaintenanceGate');if(!gate)return;const blocked=hubMaintenance.enabled&&!isSuperAdmin();gate.classList.toggle('hidden',!blocked);$('hubMaintenanceMessage').textContent=hubMaintenance.notice;$('auth').classList.toggle('hidden',!!user);$('app').classList.toggle('hidden',!user||blocked);$('logout').classList.toggle('hidden',!user);$('hubMaintenanceSignout').hidden=!user;$('hubMaintenanceLoginHint').classList.toggle('hidden',!!user)}
 let accountPresence=null,accountHistoryTimer=null;
 async function loadAccountHistory(){if(!isSuperAdmin())return;const root=$('accountHistory');if(!root)return;root.innerHTML='<span class="muted">Loading…</span>';const {data,error}=await db.from('worship_accounts').select('user_id,nickname,username,role,status,created_at,last_sign_in_at').order('created_at',{ascending:false});if(error){root.innerHTML='<span style="color:#fca5a5">Could not load accounts: '+esc(error.message)+'</span>';return}const online=new Set(accountPresence?Object.keys(accountPresence.presenceState()).map(k=>k.split('.')[0]):[]);const activity=a=>{if(online.has(a.user_id))return {kind:'online',label:'Online now'};const last=a.last_sign_in_at||a.created_at;if(!last)return {kind:'offline',label:'Offline'};const days=Math.max(0,Math.floor((Date.now()-new Date(last).getTime())/86400000));if(days>=30)return {kind:'inactive-30',label:'No sign-in for '+days+' days'};if(days>=7)return {kind:'inactive-7',label:'No sign-in for '+days+' days'};return {kind:'offline',label:'Offline'}};const accounts=[...(data||[])].sort((a,b)=>{const rank=x=>({online:0,offline:1,'inactive-7':2,'inactive-30':3}[activity(x).kind]);return rank(a)-rank(b)||new Date(b.created_at||0)-new Date(a.created_at||0)});root.innerHTML='<table><thead><tr><th>Member</th><th class="account-action-cell"></th></tr></thead><tbody>'+accounts.map(a=>{const status=activity(a),presenceLabel=status.label;return '<tr><td><span class="account-member-name">'+esc(a.nickname||'Nickname not set')+'</span><span class="account-presence-dot '+status.kind+'" role="img" tabindex="0" aria-label="'+esc(presenceLabel)+'" title="'+esc(presenceLabel)+'" data-tooltip="'+esc(presenceLabel)+'"></span><span class="account-member-username">'+esc(a.username||'—')+'</span></td><td class="account-action-cell">'+(a.role!=='super_admin'&&a.status==='active'?'<button type="button" class="reset-member-password account-key-action" data-user-id="'+esc(a.user_id)+'" data-username="'+esc(a.username)+'" title="Reset password" aria-label="Reset password"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"></circle><path d="m11 12 9-9m-3 3 3 3m-6 0 3 3"></path></svg></button>':'<span class="muted" title="Protected account">—</span>')+'</td></tr>'}).join('')+'</tbody></table>'+(data?.length?'':'<p class="muted" style="padding:8px">No registered accounts found.</p>')}
-function setupAccountHistory(){const wrap=$('accountHistoryWrap'),dropdown=$('accountHistoryDropdown'),toggle=$('accountHistoryToggle');if(wrap)wrap.classList.toggle('hidden',!user||!isSuperAdmin());if(!user){if(accountHistoryTimer)clearInterval(accountHistoryTimer);accountHistoryTimer=null;if(accountPresence){db.removeChannel(accountPresence);accountPresence=null}if(dropdown)dropdown.classList.add('hidden');if(toggle)toggle.setAttribute('aria-expanded','false');return}if(accountPresence)db.removeChannel(accountPresence);accountPresence=db.channel('account-presence',{config:{presence:{key:user.id}}}).on('presence',{event:'sync'},()=>{if(isSuperAdmin())loadAccountHistory()}).subscribe(s=>{if(s==='SUBSCRIBED')accountPresence.track({at:Date.now()})});if(!isSuperAdmin()){if(accountHistoryTimer)clearInterval(accountHistoryTimer);accountHistoryTimer=null;if(dropdown)dropdown.classList.add('hidden');if(toggle)toggle.setAttribute('aria-expanded','false');return}loadAccountHistory();if(!accountHistoryTimer)accountHistoryTimer=setInterval(loadAccountHistory,30000)}const isAdmin=()=>!!user&&user.app_metadata?.role==='super_admin';const owner=()=>!!user&&(isAdmin()||live?.controller_user_id===user.id);const canAddSong=()=>!!user&&(isSuperAdmin()||hasPermission('hub_add_song'));const canManageSetlist=()=>!!user&&(isSuperAdmin()||hasPermission('hub_setlist'));let playlistOptions=[];
+function setupAccountHistory(){const wrap=$('accountHistoryWrap'),dropdown=$('accountHistoryDropdown'),toggle=$('accountHistoryToggle');if(wrap)wrap.classList.toggle('hidden',!user||!isSuperAdmin());if(!user){if(accountHistoryTimer)clearInterval(accountHistoryTimer);accountHistoryTimer=null;if(accountPresence){db.removeChannel(accountPresence);accountPresence=null}if(dropdown)dropdown.classList.add('hidden');if(toggle)toggle.setAttribute('aria-expanded','false');return}if(accountPresence)db.removeChannel(accountPresence);accountPresence=db.channel('account-presence',{config:{presence:{key:user.id}}}).on('presence',{event:'sync'},()=>{if(isSuperAdmin())loadAccountHistory()}).subscribe(s=>{if(s==='SUBSCRIBED')accountPresence.track({at:Date.now()})});if(!isSuperAdmin()){if(accountHistoryTimer)clearInterval(accountHistoryTimer);accountHistoryTimer=null;if(dropdown)dropdown.classList.add('hidden');if(toggle)toggle.setAttribute('aria-expanded','false');return}loadAccountHistory();if(!accountHistoryTimer)accountHistoryTimer=setInterval(loadAccountHistory,30000)}const isAdmin=()=>isSuperAdmin();const owner=()=>!!user&&(isAdmin()||live?.controller_user_id===user.id);const canAddSong=()=>!!user&&(isSuperAdmin()||hasPermission('hub_add_song'));const canManageSetlist=()=>!!user&&(isSuperAdmin()||hasPermission('hub_setlist'));let playlistOptions=[];
 function rootChord(c,n){let m=c.match(/^([A-G])([#b]?)(.*)$/);if(!m)return c;let roots=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],r=m[1]+m[2],flat={Db:'C#',Eb:'D#',Gb:'F#',Ab:'G#',Bb:'A#'};r=flat[r]||r;let i=roots.indexOf(r);return i<0?c:roots[(i+n%12+12)%12]+m[3]}
 function chord(c,n){return c.split('/').map(x=>rootChord(x,n)).join('/')}
 function trans(s,n){return s.replace(/\[([A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add)?\d*(?:\/[A-G](?:#|b)?)?)\]/g,(_,c)=>'['+chord(c,n)+']').replace(/(^|[\s|])([A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add)?\d*)(?=($|[\s|–—-]))/gm,(_,a,c)=>a+chord(c,n))}
@@ -1046,7 +1046,7 @@ $('libsong').onclick=()=>{if(!isSuperAdmin()&&(!hasPermission('hub_song_library'
 let presAssets=[],presBrightness=100,presDim=0;
 function wxPresentationState(){return live?.presentation_state&&typeof live.presentation_state==='object'?live.presentation_state:{}}
 const WX_LYRIC_EFFECTS=['emboss','gold','neon','heaven','spotlight','3d','violet','soft'];
-function wxApplyLyricEffect(root,st=wxPresentationState()){if(!root)return;root.classList.remove(...WX_LYRIC_EFFECTS.map(x=>'wx-lyric-effect-'+x));const effect=st.lyric_effect;if(WX_LYRIC_EFFECTS.includes(effect))root.classList.add('wx-lyric-effect-'+effect)}
+function wxApplyLyricEffect(root,st=wxPresentationState()){if(!root)return;root.classList.remove(...WX_LYRIC_EFFECTS.map(x=>'wx-lyric-effect-'+x));const songId=live?.song_id||st.song_id,map=st.lyric_effect_by_song&&typeof st.lyric_effect_by_song==='object'?st.lyric_effect_by_song:{},effect=(songId&&map[String(songId)])||st.lyric_effect;if(WX_LYRIC_EFFECTS.includes(effect))root.classList.add('wx-lyric-effect-'+effect)}
 
 
 function wxApplyBackdrop(){
@@ -1098,11 +1098,45 @@ function wxRenderServiceDocument(root,st){
  }
  root.style.visibility='visible';
 }
-function wxRenderServiceMedia(root,st){const d=st.custom_slide,key=String(d.url||'')+'|'+String(d.media_type||'image');let media=root.querySelector('[data-wx-service-media]');if(!media||root.dataset.wxServiceMediaKey!==key){root.innerHTML='';media=d.media_type==='video'?document.createElement('video'):document.createElement('img');media.dataset.wxServiceMedia='1';media.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000';if(media.tagName==='VIDEO'){media.autoplay=true;media.loop=true;media.muted=true;media.playsInline=true;media.setAttribute('playsinline','');media.setAttribute('webkit-playsinline','');media.controls=false;media.preload='auto'}else{media.alt=d.title||'Service Flow image'}root.appendChild(media);root.dataset.wxServiceMediaKey=key;media.src=d.url;if(media.tagName==='VIDEO'){const play=media.play();if(play&&typeof play.catch==='function')play.catch(()=>{})}root.classList.remove('wx-transition-fade','wx-transition-dissolve','wx-transition-zoom');if(['fade','dissolve','zoom'].includes(st.transition))root.classList.add('wx-transition-'+st.transition)}root.style.visibility='visible'}
+function wxRenderServiceMedia(root,st){
+ const d=st.custom_slide||{},url=String(d.url||''),type=d.media_type==='video'?'video':'image',key=url+'|'+type;
+ let media=root.querySelector('[data-wx-service-media]');
+ if(!media||root.dataset.wxServiceMediaKey!==key){
+  root.replaceChildren();
+  media=type==='video'?document.createElement('video'):document.createElement('img');
+  media.dataset.wxServiceMedia='1';
+  media.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000';
+  if(type==='video'){
+   media.autoplay=true;media.loop=true;media.muted=true;media.defaultMuted=true;media.playsInline=true;
+   media.setAttribute('autoplay','');media.setAttribute('loop','');media.setAttribute('muted','');
+   media.setAttribute('playsinline','');media.setAttribute('webkit-playsinline','');
+   media.controls=false;media.preload='auto';media.disablePictureInPicture=true;
+   const startPlayback=()=>{const attempt=media.play();if(attempt&&typeof attempt.catch==='function')attempt.catch(()=>{});};
+   media.addEventListener('loadeddata',startPlayback,{once:true});
+   media.addEventListener('canplay',startPlayback);
+  }else{
+   media.alt=d.title||'Uploaded presentation image';
+   media.decoding='async';
+  }
+  media.addEventListener('error',()=>{
+   if(root.dataset.wxServiceMediaKey!==key)return;
+   const message=type==='video'?'The uploaded video could not be played. Check that it is MP4 or WebM.':'The uploaded image could not be loaded. Check its public media URL.';
+   root.replaceChildren();const notice=document.createElement('div');
+   notice.textContent=message;notice.style.cssText='position:absolute;inset:0;display:grid;place-items:center;padding:5vw;color:#fff;background:#090713;text-align:center;font:600 clamp(16px,2vw,28px) system-ui';
+   root.appendChild(notice);
+  },{once:true});
+  root.appendChild(media);root.dataset.wxServiceMediaKey=key;
+  media.src=url;
+  if(type==='video'){media.load();const attempt=media.play();if(attempt&&typeof attempt.catch==='function')attempt.catch(()=>{});}
+  root.classList.remove('wx-transition-fade','wx-transition-dissolve','wx-transition-zoom');
+  if(['fade','dissolve','zoom'].includes(st.transition))root.classList.add('wx-transition-'+st.transition);
+ }
+ root.style.visibility='visible';
+}
 function wxDisplayRender(){
  if(!WX_DISPLAY||!$('lyrics'))return;
- const st=wxPresentationState(),root=$('lyrics');wxApplyAudienceTextSizes(root,st);wxApplyBackdrop();
- if(!st.blank&&st.custom_slide?.type==='service_media'){wxRenderServiceMedia(root,st);return}if(!st.blank&&st.custom_slide?.type==='service_media'){wxRenderServiceMedia(root,st);return}if(!st.blank&&st.custom_slide?.type==='service_document'){wxRenderServiceDocument(root,st);return}
+ const st=wxPresentationState(),root=$('lyrics');wxApplyAudienceTextSizes(root,st);wxApplyBackdrop();wxApplyLyricEffect(root,st);
+ if(!st.blank&&st.custom_slide?.type==='service_media'){wxRenderServiceMedia(root,st);return}if(!st.blank&&st.custom_slide?.type==='service_document'){wxRenderServiceDocument(root,st);return}
  if(root.dataset.wxServiceDocumentKey)root.dataset.wxServiceDocumentKey='';if(root.dataset.wxServiceMediaKey)root.dataset.wxServiceMediaKey='';
  let html='';
  if(!st.blank){
@@ -1113,7 +1147,7 @@ function wxDisplayRender(){
    const d=st.custom_slide,n=Math.max(1,Number(d.page_index)||0)+1,url=d.format==='pdf'?d.url+'#page='+n+'&toolbar=0&navpanes=0':'https://view.officeapps.live.com/op/embed.aspx?src='+encodeURIComponent(d.url)+'&wdSlideIndex='+n;
    html='<iframe title="'+esc(d.title||'Service document')+'" src="'+url+'" style="position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff" allowfullscreen></iframe>';
   }else if(st.custom_slide?.type==='service_flow'){
-   html='<div class="wx-custom-body wx-service-flow-body">'+esc(st.custom_slide.body||'')+'</div>';
+   html=(st.custom_slide.title?'<div class="wx-custom-title wx-service-flow-title">'+esc(st.custom_slide.title)+'</div>':'')+(st.custom_slide.body?'<div class="wx-custom-body wx-service-flow-body">'+esc(st.custom_slide.body)+'</div>':'');
    }else if(st.custom_slide){
    const doc=st.custom_slide,page=doc.type==='scripture'?wxScripturePage(doc):null;html='<div class="wx-custom-title">'+esc(doc.title||'')+'</div><div class="wx-custom-body">'+esc(page?page.shown.join('\n'):(doc.type==='scripture'?wxCleanBibleText(doc.body):(doc.body||'')))+'</div>';
   }else{
@@ -1153,7 +1187,7 @@ function wxMonitorRender(){
     const d=st.custom_slide,n=Math.max(1,Number(d.page_index)||0)+1,url=d.format==='pdf'?d.url+'#page='+n+'&toolbar=0&navpanes=0':'https://view.officeapps.live.com/op/embed.aspx?src='+encodeURIComponent(d.url)+'&wdSlideIndex='+n;
     html='<iframe title="'+esc(d.title||'Service document')+'" src="'+url+'" style="position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff" allowfullscreen></iframe>';
    }else if(st.custom_slide?.type==='service_flow'){
-    html='<div class="wx-custom-body wx-service-flow-body">'+esc(st.custom_slide.body||'')+'</div>';
+    html=(st.custom_slide.title?'<div class="wx-custom-title wx-service-flow-title">'+esc(st.custom_slide.title)+'</div>':'')+(st.custom_slide.body?'<div class="wx-custom-body wx-service-flow-body">'+esc(st.custom_slide.body)+'</div>':'');
     }else if(st.custom_slide){
     const doc=st.custom_slide,page=doc.type==='scripture'?wxScripturePage(doc):null;html='<div class="wx-custom-title">'+esc(doc.title||'')+'</div><div class="wx-custom-body">'+esc(page?page.shown.join('\n'):(doc.type==='scripture'?wxCleanBibleText(doc.body):(doc.body||'')))+'</div>';
    }else{
