@@ -1054,7 +1054,7 @@ function wxApplyBackdrop(){
  const st=wxPresentationState();
  
  if(!WX_MONITOR&&!WX_DISPLAY){layer.innerHTML='';layer.dataset.videoUrl='';layer.style.backgroundImage='none';layer.style.filter='none';layer.style.transform='none';layer.style.opacity='1';layer.classList.remove('particles');shade.style.background='transparent';const logo=$('presMonitorLogo');if(logo)logo.innerHTML='';return}
- const sectionIndex=Number(st.section_index??W.sec),key=(current?.id||'')+':'+Math.max(0,Number(sectionIndex)||0),view={...st,...(st.section_backdrops?.[key]||{})},b=view.backdrop||null,isVideo=b?.type==='video',videoUrl=isVideo?String(b.url||''):'';
+ const sectionIndex=Number(st.section_index??W.sec),key=(current?.id||'')+':'+Math.max(0,Number(sectionIndex)||0),view={...st,...(st.section_backdrops?.[key]||{})},serviceFlowMedia=!st.blank&&st.custom_slide?.type==='service_flow'&&st.custom_slide.media_url?{type:st.custom_slide.media_type==='video'?'video':'image',url:st.custom_slide.media_url}:null,b=serviceFlowMedia||view.backdrop||null,isVideo=b?.type==='video',videoUrl=isVideo?String(b.url||''):'';
  if(isVideo&&videoUrl){
   /* Keep the existing players when only lyrics/slide state changes. Rebuilding a
      video element on every monitor render restarts playback and looks like a blink. */
