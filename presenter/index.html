@@ -646,7 +646,7 @@ async function uploadServiceFlowDocument(){if(!canAny('presenter_service_flow','
 async function saveBackdrop(bg){
  if(!canAny('presenter_background_layout','presenter_apply_backgrounds')){setStatus('Your account does not have Background & Layout permission.');return false}
  const patch={backdrop:bg||null,blank:false,custom_slide:null};
- if(selected)rememberSongBackdrop(selected.id,bg||null);
+ if(selected&&!await rememberSongBackdrop(selected.id,bg||null))return false;
  if(ctl())return saveState(patch);
  localPresentationDraft={...localPresentationDraft,...patch};
  try{localStorage.setItem(LOCAL_PRESENTATION_DRAFT_KEY,JSON.stringify(localPresentationDraft))}catch(e){setStatus('Could not save background on this device: '+e.message);return false}
@@ -661,8 +661,36 @@ function renderLyricEffectGallery(){const host=$('lyricEffectGallery');if(!host)
 async function chooseLyricEffect(effect){if(!lyricEffectOptions.includes(effect))return;const st=state(),map={...(st.lyric_effect_by_song||{})};if(selected?.id)map[String(selected.id)]=effect;const ok=await saveState({lyric_effect:effect,lyric_effect_by_song:map});if(ok){renderLyricEffectGallery();render();setStatus('Lyrics effect saved for '+(selected?.title||'the current presentation')+': '+(effect==='none'?'No effect':effect))}}
 
 const SONG_BACKDROP_STORAGE_KEY='jtnaan_song_backdrops_v1';
-function songBackdropMap(){try{const v=JSON.parse(localStorage.getItem(SONG_BACKDROP_STORAGE_KEY)||'{}');return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch(_){return {}}}
-function rememberSongBackdrop(songId,bg){if(!songId)return;const map=songBackdropMap();if(bg)map[String(songId)]=bg;else delete map[String(songId)];try{localStorage.setItem(SONG_BACKDROP_STORAGE_KEY,JSON.stringify(map))}catch(e){setStatus('Could not save this song background on this device: '+e.message)}}
+const SHARED_SONG_BACKDROP_ROW={collection:'song_backdrops',id:'global'};
+let sharedSongBackdropMap={};
+function localSongBackdropMap(){try{const v=JSON.parse(localStorage.getItem(SONG_BACKDROP_STORAGE_KEY)||'{}');return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch(_){return {}}}
+function songBackdropMap(){return {...localSongBackdropMap(),...sharedSongBackdropMap}}
+async function loadSongBackdropMap(){
+ const {data,error}=await db.from('church_records').select('data').eq('collection',SHARED_SONG_BACKDROP_ROW.collection).eq('id',SHARED_SONG_BACKDROP_ROW.id).limit(1).maybeSingle();
+ if(error)throw new Error('Could not load shared song backgrounds: '+error.message);
+ const remote=data?.data&&typeof data.data==='object'&&!Array.isArray(data.data)?data.data:(()=>{try{return JSON.parse(data?.data||'{}')}catch(_){return {}}})();
+ const local=localSongBackdropMap(),merged={...local,...remote};
+ sharedSongBackdropMap=merged;
+ try{localStorage.setItem(SONG_BACKDROP_STORAGE_KEY,JSON.stringify(merged))}catch(_){}
+ if(Object.keys(local).some(k=>!(k in remote)))await persistSongBackdropMap(merged);
+}
+async function persistSongBackdropMap(map){
+ const payload={...SHARED_SONG_BACKDROP_ROW,data:map,updated_at:new Date().toISOString()};
+ const found=await db.from('church_records').select('id').eq('collection',SHARED_SONG_BACKDROP_ROW.collection).eq('id',SHARED_SONG_BACKDROP_ROW.id).limit(1).maybeSingle();
+ if(found.error)throw new Error(found.error.message);
+ const result=found.data
+  ?await db.from('church_records').update({data:map,updated_at:payload.updated_at}).eq('collection',SHARED_SONG_BACKDROP_ROW.collection).eq('id',SHARED_SONG_BACKDROP_ROW.id)
+  :await db.from('church_records').insert(payload);
+ if(result.error)throw new Error(result.error.message);
+}
+async function rememberSongBackdrop(songId,bg){
+ if(!songId)return true;
+ const map=songBackdropMap();
+ if(bg)map[String(songId)]=bg;else delete map[String(songId)];
+ try{localStorage.setItem(SONG_BACKDROP_STORAGE_KEY,JSON.stringify(map))}catch(e){setStatus('Could not save a local copy of this song background: '+e.message)}
+ try{await persistSongBackdropMap(map);sharedSongBackdropMap=map;return true}
+ catch(e){setStatus('Song background was not saved to shared storage: '+e.message);return false}
+}
 function backdropForSong(songId){return songId?songBackdropMap()[String(songId)]||null:null}
 
 function formatCountdown(d){const remain=Math.max(0,Math.ceil((Number(d.started_at)+Number(d.duration)*1000-Date.now())/1000));return (d.title||'Get Ready')+'\n'+String(Math.floor(remain/60)).padStart(2,'0')+':'+String(remain%60).padStart(2,'0')}
@@ -1115,6 +1143,7 @@ async function initData(){
   allSongRows=allSongRows.concat(more.data||[]);
  }
  songs=allSongRows.filter(x=>x.title!=='__app_logo__');
+ try{await loadSongBackdropMap()}catch(e){setStatus(e.message+' Using this browser’s saved song backgrounds where available.')}
  playlists=b.data||[];
  // The Cloudflare data API authorizes playlist-song reads per Service Date.
  // Do not issue an unfiltered read across every user's playlists.
