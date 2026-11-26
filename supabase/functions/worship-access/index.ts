@@ -161,7 +161,7 @@ Deno.serve(async req => {
       const { data: target, error: targetError } = await admin.from("worship_accounts")
         .select("user_id,username,username_key,role,status,sections")
         .eq("user_id", targetId).maybeSingle();
-      if (targetError || !target || target.role === "super_admin" || target.username_key === "admin@mart") {
+      if (targetError || !target || target.role === "super_admin" || isAdminMartUsername(target)) {
         return reply({ error: "The selected member account cannot be changed." }, 404);
       }
       const { data: authTarget, error: authTargetError } = await admin.auth.admin.getUserById(targetId);
@@ -187,7 +187,7 @@ Deno.serve(async req => {
       }
       const { data: target, error: targetError } = await admin.from("worship_accounts")
         .select("user_id,username,username_key,role").eq("user_id", targetId).maybeSingle();
-      if (targetError || !target || target.role === "super_admin" || target.username_key === "admin@mart") {
+      if (targetError || !target || target.role === "super_admin" || isAdminMartUsername(target)) {
         return reply({ error: "The selected account cannot be edited." }, 404);
       }
       const { data: authTarget, error: authTargetError } = await admin.auth.admin.getUserById(targetId);
