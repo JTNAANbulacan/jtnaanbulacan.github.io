@@ -702,7 +702,7 @@ function openServiceSongArranger(){
  const playlistId=$('playlistSelect').value;if(!playlistId)return setStatus('Choose a Service Date first.');
  const ordered=links.filter(x=>x.playlist_id===playlistId).sort((a,b)=>(Number(a.position)||0)-(Number(b.position)||0)).map(x=>({...x}));
  if(!ordered.length)return setStatus('Add songs to this Service Date before arranging them.');
- const overlay=document.createElement('div');overlay.className='song-arrange-overlay';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label','Arrange songs in Service Date');
+ const overlay=document.createElement('div');overlay.className='song-arrange-overlay';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label','Arrange songs in Service Date');overlay.style.cssText='position:fixed!important;inset:0!important;top:0!important;right:0!important;bottom:0!important;left:0!important;width:100vw!important;height:100vh!important;height:100dvh!important;min-height:100vh;max-height:none;box-sizing:border-box;display:flex;align-items:center;justify-content:center;overflow:auto;padding:16px;z-index:2147483000;background:rgba(8,6,23,.86);';const previousBodyOverflow=document.body.style.overflow;document.body.style.overflow='hidden';
  const card=document.createElement('section');card.className='song-arrange-card';
  const head=document.createElement('div');head.className='song-arrange-head';const h=document.createElement('h2');h.textContent='Arrange Songs';const p=document.createElement('p');p.textContent='Drag songs into your preferred presentation order, or use the arrows. Changes are saved only to this Service Date.';head.append(h,p);
  const list=document.createElement('div');list.className='song-arrange-list';
@@ -728,7 +728,7 @@ function openServiceSongArranger(){
   });
  }
  paint();
- const close=()=>{document.removeEventListener('keydown',onKey);overlay.remove()};
+ const close=()=>{document.removeEventListener('keydown',onKey);overlay.remove();document.body.style.overflow=previousBodyOverflow};
  const onKey=e=>{if(e.key==='Escape'){e.preventDefault();close()}};
  document.addEventListener('keydown',onKey);cancel.onclick=close;overlay.addEventListener('click',e=>{if(e.target===overlay)close()});
  save.onclick=async()=>{
