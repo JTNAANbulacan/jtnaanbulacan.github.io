@@ -549,12 +549,12 @@ async function storageAction(req:Request,env:Env,url:URL){
         rangeOptions={offset,...(end!==undefined?{length:end-offset+1}:{})};
       }
     }
-    const object=req.method==="HEAD"?await env.R2.head(key):await env.R2.get(key,rangeOptions?{range:rangeOptions}:undefined);
+    const object=await env.R2.get(key,rangeOptions?{range:rangeOptions}:undefined);
     if(!object)return reply({error:"File not found."},404);
     const headers=new Headers({"Cache-Control":"public, max-age=3600","Access-Control-Allow-Origin":"*","Accept-Ranges":"bytes"});
     if(object.httpMetadata?.contentType)headers.set("Content-Type",object.httpMetadata.contentType);
     if(rangeHeader){
-      const total=object.size,requestedStart=rangeMatch[1],requestedEnd=rangeMatch[2];
+      const total=object.size,requestedStart=rangeMatch![1],requestedEnd=rangeMatch![2];
       const offset=requestedStart?Number(requestedStart):Math.max(0,total-Number(requestedEnd));
       const end=requestedStart?(requestedEnd?Math.min(Number(requestedEnd),total-1):total-1):total-1;
       const length=end-offset+1;
