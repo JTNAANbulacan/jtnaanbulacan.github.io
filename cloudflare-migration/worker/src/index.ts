@@ -457,7 +457,7 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
     if(op==="select")return table==="worship_live_state"||root||hasAny(perms,["hub_live_session","hub_lyrics_display","hub_chords_view","presenter_song_presentation","presenter_presentation_controls"]);
     if(op==="insert")return root||((payload as any)?.controller_user_id===row.user_id&&hasAny(perms,["hub_live_session"]))||((payload as any)?.controller_user_id===row.user_id&&hasAny(perms,["presenter_song_presentation"])&&hasAny(perms,["presenter_presentation_controls"]));
     const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
-    const current=id?await env.DB.prepare("SELECT controller_user_id,presentation_state FROM "+table+" WHERE id=?").bind(String(id)).first<{controller_user_id:string|null;presentation_state:string|null}>():null;
+    const current=id?(table==="worship_live_sessions"?await env.DB.prepare("SELECT controller_user_id,presentation_state FROM worship_live_sessions WHERE id=?").bind(String(id)).first<{controller_user_id:string|null;presentation_state:string|null}>():await env.DB.prepare("SELECT controller_user_id FROM worship_live_state WHERE id=?").bind(String(id)).first<{controller_user_id:string|null}>()):null;
     const controller=current?.controller_user_id===row.user_id||!current?.controller_user_id;
     if(root)return true;
     if(!controller)return false;
