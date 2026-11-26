@@ -921,7 +921,7 @@ function wxKeyS(){const r=((current?.original_key||'').match(/^[A-G][#b]?/)||[''
 function wxKey(){const k=wxKeyS();return k?(WP.FL[k]||k):null}
 function wxMeta(){try{return JSON.parse(localStorage.getItem('wx_'+current?.id))||{}}catch(_){return{}}}
 function wxAnns(){if(!ctl()||!W.annOk){W.ann=(live?.annotations||[]).filter(x=>x.t);W.annOk=1}}
-function wxPost(){applyStageRole();if(!current){$('strip').innerHTML='';wxBpm();wxTools();return}
+function wxPost(){applyStageRole();if(!current){$('strip').innerHTML='';wxBpm();wxTools();if(WX_MONITOR)wxMonitorRender();else if(WX_DISPLAY)wxDisplayRender();return}
  const syn=live?.transpose||0,n=syn+W.off,ks=wxKeyS();W.flat=W.fm==='b'||(W.fm==='auto'&&FLATK.has(ks));
  const raw=wxNorm(current.lyrics_chords||''),S=wxSecs(raw);W.secs=S;
  if(W.sid!==current.id){W.sid=current.id;W.sec=0;wxStop();const m=wxMeta();W.bpm=m.bpm||72;W.ts=m.ts||'4/4';window.scrollTo(0,0)}
@@ -929,7 +929,7 @@ function wxPost(){applyStageRole();if(!current){$('strip').innerHTML='';wxBpm();
  if(raw)$('lyrics').innerHTML=S.map((s,i)=>'<div class="sw'+(i==W.sec?' cur':'')+'" id="sw'+i+'">'+(s.n?'<span class="sp">'+esc(s.n)+'</span>':'')+s.L.map(l=>wxLine(l,n)).join('')+'</div>').join('');
  const named=S.map((s,i)=>[s,i]).filter(x=>x[0].n);$('strip').innerHTML=named.map(x=>'<button role="tab" data-i="'+x[1]+'" class="'+(x[1]==W.sec?'on':'')+'">'+esc(x[0].n)+'</button>').join('');
  $('key').textContent=current.original_key?cx(current.original_key.trim(),syn):'—';$('mkv').textContent=(W.off>0?'+':'')+W.off;$('fm').textContent='♯/♭ '+({auto:'Auto','#':'♯','b':'♭'}[W.fm]);
- wxBpm();const k=wxKey();if(k&&k!==W.key){W.key=k;if(W.on)wxPad()}wxKeys();wxAnns();wxTools();requestAnimationFrame(wxSize);if(WX_MONITOR)wxMonitorRender()}
+ wxBpm();const k=wxKey();if(k&&k!==W.key){W.key=k;if(W.on)wxPad()}wxKeys();wxAnns();wxTools();requestAnimationFrame(wxSize);if(WX_MONITOR)wxMonitorRender();else if(WX_DISPLAY)wxDisplayRender()}
 /* realtime channel: scroll + live drawing; presence count */
 function wxChan(){if(W.bc)db.removeChannel(W.bc);const k=user.id+'.'+Math.random().toString(36).slice(2,6),sid=live?.id||'none';W.bc=db.channel('wx-live-'+sid,{config:{broadcast:{self:false},presence:{key:k}}}).on('broadcast',{event:'m'},({payload})=>wxRecv(payload)).on('presence',{event:'sync'},()=>{$('online').textContent='👥 '+Object.keys(W.bc.presenceState()).length}).subscribe(s=>{if(s==='SUBSCRIBED')W.bc.track({at:Date.now()})});try{navigator.wakeLock?.request('screen')}catch(_){}}
 function wxSend(p){if(W.bc)W.bc.send({type:'broadcast',event:'m',payload:p})}
