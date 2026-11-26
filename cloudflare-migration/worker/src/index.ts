@@ -516,7 +516,7 @@ async function storageAction(req:Request,env:Env,url:URL){
   const key=bucket+"/"+parts.slice(3).map(decodeURIComponent).join("/");
   if(req.method==="GET"){
     const rangeHeader=req.headers.get("Range");
-    const rangeMatch=rangeHeader?.match(/^bytes=(\\d*)-(\\d*)$/);
+    const rangeMatch=rangeHeader?.match(/^bytes=(\d*)-(\d*)$/);
     let rangeOptions:{offset?:number;length?:number;suffix?:number}|undefined;
     if(rangeHeader){
       if(!rangeMatch)return new Response(null,{status:416,headers:{"Content-Range":"bytes */*","Accept-Ranges":"bytes","Access-Control-Allow-Origin":"*"}});
