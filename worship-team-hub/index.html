@@ -1046,7 +1046,7 @@ $('libsong').onclick=()=>{if(!isSuperAdmin()&&(!hasPermission('hub_song_library'
 let presAssets=[],presBrightness=100,presDim=0;
 function wxPresentationState(){return live?.presentation_state&&typeof live.presentation_state==='object'?live.presentation_state:{}}
 const WX_LYRIC_EFFECTS=['emboss','gold','neon','heaven','spotlight','3d','violet','soft'];
-function wxApplyLyricEffect(root,st=wxPresentationState()){if(!root)return;root.classList.remove(...WX_LYRIC_EFFECTS.map(x=>'wx-lyric-effect-'+x));const effect=st.lyric_effect;if(WX_LYRIC_EFFECTS.includes(effect))root.classList.add('wx-lyric-effect-'+effect)}
+function wxApplyLyricEffect(root,st=wxPresentationState()){if(!root)return;root.classList.remove(...WX_LYRIC_EFFECTS.map(x=>'wx-lyric-effect-'+x));const songId=live?.song_id||st.song_id,map=st.lyric_effect_by_song&&typeof st.lyric_effect_by_song==='object'?st.lyric_effect_by_song:{},effect=(songId&&map[String(songId)])||st.lyric_effect;if(WX_LYRIC_EFFECTS.includes(effect))root.classList.add('wx-lyric-effect-'+effect)}
 
 
 function wxApplyBackdrop(){
@@ -1135,7 +1135,7 @@ function wxRenderServiceMedia(root,st){
 }
 function wxDisplayRender(){
  if(!WX_DISPLAY||!$('lyrics'))return;
- const st=wxPresentationState(),root=$('lyrics');wxApplyAudienceTextSizes(root,st);wxApplyBackdrop();
+ const st=wxPresentationState(),root=$('lyrics');wxApplyAudienceTextSizes(root,st);wxApplyBackdrop();wxApplyLyricEffect(root,st);
  if(!st.blank&&st.custom_slide?.type==='service_media'){wxRenderServiceMedia(root,st);return}if(!st.blank&&st.custom_slide?.type==='service_document'){wxRenderServiceDocument(root,st);return}
  if(root.dataset.wxServiceDocumentKey)root.dataset.wxServiceDocumentKey='';if(root.dataset.wxServiceMediaKey)root.dataset.wxServiceMediaKey='';
  let html='';
