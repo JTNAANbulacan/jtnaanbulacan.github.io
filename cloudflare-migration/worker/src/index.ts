@@ -657,6 +657,12 @@ async function dataAction(req:Request,env:Env){
           if(!record.id)record.id=crypto.randomUUID();
           if(!record.created_at)record.created_at=now();
         }
+        // Supabase supplied created_at for uploaded presentation assets.
+        // D1 has no implicit default in the migrated production schema.
+        if(table==="worship_presentation_assets"){
+          if(!record.id)record.id=crypto.randomUUID();
+          if(!record.created_at)record.created_at=now();
+        }
         if(table==="worship_playlist_songs"){
           // Every song-to-Service-Date link needs its own stable row ID.
           if(!record.id)record.id=crypto.randomUUID();
