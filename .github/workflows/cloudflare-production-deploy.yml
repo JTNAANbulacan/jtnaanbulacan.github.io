@@ -70,15 +70,6 @@ jobs:
           [vars]
           ALLOWED_ORIGIN = "https://jtnaanbulacan.github.io"
           EOF
-      - name: Disable production maintenance mode (requested)
-        run: |
-          set -euo pipefail
-          D1_LIST=$(curl -fsS "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN")
-          D1_ID=$(echo "$D1_LIST" | jq -r '.result[] | select(.name=="jtnaan-worship-production") | .uuid' | head -n1)
-          test -n "$D1_ID"
-          RESULT=$(curl -fsS -X POST "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$D1_ID/query" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data '{"sql":"UPDATE worship_app_settings SET enabled = 0 WHERE id = \"maintenance\""}')
-          echo "$RESULT" | jq -e '.success == true'
-          echo "$RESULT" | jq '.result'
       - name: Deploy production Worker and static app
         working-directory: cloudflare-migration/worker
         run: npx --yes wrangler@4.168.0 deploy --config wrangler.production.toml
