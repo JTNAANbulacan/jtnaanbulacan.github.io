@@ -1070,7 +1070,11 @@ function wxDisplayRender(){
  }
  if(root.innerHTML!==html)root.innerHTML=html;
  root.style.visibility='visible';
- if(!st.blank&&st.custom_slide?.type==='scripture'){
+ if(!st.blank&&st.custom_slide?.type==='service_flow'){
+  // Fit Service Flow text to the actual audience canvas, matching Presenter monitor behavior.
+  const fit=()=>{let low=22,high=120,best=low;for(let i=0;i<16;i++){const mid=(low+high)/2;root.style.fontSize=mid+'px';if(root.scrollHeight<=root.clientHeight+1&&root.scrollWidth<=root.clientWidth+1){best=mid;low=mid}else high=mid}root.style.fontSize=best+'px'};
+  root.style.fontSize='120px';requestAnimationFrame(fit);
+ }else if(!st.blank&&st.custom_slide?.type==='scripture'){
   const fit=()=>{let low=22,high=120,best=low;for(let i=0;i<16;i++){const mid=(low+high)/2;root.style.fontSize=mid+'px';if(root.scrollHeight<=root.clientHeight+1&&root.scrollWidth<=root.clientWidth+1){best=mid;low=mid}else high=mid}root.style.fontSize=best+'px'};
   root.style.fontSize='120px';requestAnimationFrame(fit);
  }else root.style.fontSize='';
