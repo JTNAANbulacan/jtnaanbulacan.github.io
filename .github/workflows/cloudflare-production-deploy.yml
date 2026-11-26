@@ -80,3 +80,5 @@ jobs:
           PORTAL=$(curl -fsS https://jtnaan-cloudflare-api.raldmcihomes01.workers.dev/worship-team-hub/portal/)
           [[ "$PORTAL" == *JTNAAN* ]]
           echo "Production app assets are deployed. GitHub Pages cutover is a separate step."
+
+# Re-deploy the preserved pre-regression production revision.
