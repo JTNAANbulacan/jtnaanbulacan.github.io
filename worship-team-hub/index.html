@@ -1147,7 +1147,7 @@ function wxDisplayRender(){
    const d=st.custom_slide,n=Math.max(1,Number(d.page_index)||0)+1,url=d.format==='pdf'?d.url+'#page='+n+'&toolbar=0&navpanes=0':'https://view.officeapps.live.com/op/embed.aspx?src='+encodeURIComponent(d.url)+'&wdSlideIndex='+n;
    html='<iframe title="'+esc(d.title||'Service document')+'" src="'+url+'" style="position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff" allowfullscreen></iframe>';
   }else if(st.custom_slide?.type==='service_flow'){
-   html='<div class="wx-custom-body wx-service-flow-body">'+esc(st.custom_slide.body||'')+'</div>';
+   html=(st.custom_slide.title?'<div class="wx-custom-title wx-service-flow-title">'+esc(st.custom_slide.title)+'</div>':'')+(st.custom_slide.body?'<div class="wx-custom-body wx-service-flow-body">'+esc(st.custom_slide.body)+'</div>':'');
    }else if(st.custom_slide){
    const doc=st.custom_slide,page=doc.type==='scripture'?wxScripturePage(doc):null;html='<div class="wx-custom-title">'+esc(doc.title||'')+'</div><div class="wx-custom-body">'+esc(page?page.shown.join('\n'):(doc.type==='scripture'?wxCleanBibleText(doc.body):(doc.body||'')))+'</div>';
   }else{
@@ -1187,7 +1187,7 @@ function wxMonitorRender(){
     const d=st.custom_slide,n=Math.max(1,Number(d.page_index)||0)+1,url=d.format==='pdf'?d.url+'#page='+n+'&toolbar=0&navpanes=0':'https://view.officeapps.live.com/op/embed.aspx?src='+encodeURIComponent(d.url)+'&wdSlideIndex='+n;
     html='<iframe title="'+esc(d.title||'Service document')+'" src="'+url+'" style="position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff" allowfullscreen></iframe>';
    }else if(st.custom_slide?.type==='service_flow'){
-    html='<div class="wx-custom-body wx-service-flow-body">'+esc(st.custom_slide.body||'')+'</div>';
+    html=(st.custom_slide.title?'<div class="wx-custom-title wx-service-flow-title">'+esc(st.custom_slide.title)+'</div>':'')+(st.custom_slide.body?'<div class="wx-custom-body wx-service-flow-body">'+esc(st.custom_slide.body)+'</div>':'');
     }else if(st.custom_slide){
     const doc=st.custom_slide,page=doc.type==='scripture'?wxScripturePage(doc):null;html='<div class="wx-custom-title">'+esc(doc.title||'')+'</div><div class="wx-custom-body">'+esc(page?page.shown.join('\n'):(doc.type==='scripture'?wxCleanBibleText(doc.body):(doc.body||'')))+'</div>';
    }else{
