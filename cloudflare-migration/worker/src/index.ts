@@ -670,7 +670,10 @@ async function dataAction(req:Request,env:Env){
         }
         // PostgreSQL supplied created_at defaults for uploaded presentation
         // assets. D1 has no implicit default in the migrated schema.
-        if(table==="worship_presentation_assets"&&!record.created_at)record.created_at=now();
+        if(table==="worship_presentation_assets"){
+          if(!record.id)record.id=crypto.randomUUID();
+          if(!record.created_at)record.created_at=now();
+        }
         const keys=Object.keys(record);
         if(!keys.length)throw new Error("Empty insert payload.");
         const cols=keys.map(k=>safeIdentifier(k,allowed)).join(",");
