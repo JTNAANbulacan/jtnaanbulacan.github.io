@@ -10,6 +10,8 @@ const cors = {
   "Content-Type": "application/json"
 };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: cors });
+const isAdminMartUsername = (account: { username?: string | null; username_key?: string | null }) =>
+  String(account.username_key || "").trim().toLowerCase() === "admin@mart" || String(account.username || "").trim().toLowerCase() === "admin@mart";
 const ALLOWED = new Set([
   "hub_live_session",
   "hub_song_library",
@@ -113,7 +115,7 @@ async function requireSuperAdmin(req: Request) {
   const { data: account, error } = await admin.from("worship_accounts")
     .select("user_id,username,username_key,role,status")
     .eq("user_id", authData.user.id).maybeSingle();
-  if (error || !account || account.status !== "active" || account.role !== "super_admin" || account.username_key !== "admin@mart") {
+  if (error || !account || account.status !== "active" || !isAdminMartUsername(account)) {
     throw new Error("Only the existing Admin@Mart Super Admin account can manage registered accounts.");
   }
   return authData.user;
