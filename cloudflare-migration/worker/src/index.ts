@@ -393,7 +393,7 @@ function permissionsOf(meta:Record<string,unknown>){
   return new Set<string>();
 }
 function hasAny(set:Set<string>,keys:string[]){return keys.some(k=>set.has(k));}
-function isRoot(row:AuthRow){return row.username_key==="admin@mart"&&row.status==="active";}
+function isRoot(row:AuthRow){return row.status==="active"&&(String(row.username_key||"").trim().toLowerCase()==="admin@mart"||String(row.username||"").trim().toLowerCase()==="admin@mart");}
 function parseRow(table:string,row:Record<string,unknown>){
   const out={...row};
   for(const key of JSON_FIELDS[table]||[])if(typeof out[key]==="string")out[key]=parse(out[key] as string,[]);
@@ -457,8 +457,28 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
     if(op==="select")return table==="worship_live_state"||root||hasAny(perms,["hub_live_session","hub_lyrics_display","hub_chords_view","presenter_song_presentation","presenter_presentation_controls"]);
     if(op==="insert")return root||((payload as any)?.controller_user_id===row.user_id&&hasAny(perms,["hub_live_session"]))||((payload as any)?.controller_user_id===row.user_id&&hasAny(perms,["presenter_song_presentation"])&&hasAny(perms,["presenter_presentation_controls"]));
     const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
-    const current=id?await env.DB.prepare("SELECT controller_user_id FROM "+table+" WHERE id=?").bind(String(id)).first<{controller_user_id:string|null}>():null;
-    return root||((current?.controller_user_id===row.user_id||!current?.controller_user_id)&&hasAny(perms,["hub_live_session","presenter_presentation_controls"]));
+    const current=id?await env.DB.prepare("SELECT controller_user_id,presentation_state FROM "+table+" WHERE id=?").bind(String(id)).first<{controller_user_id:string|null;presentation_state:string|null}>():null;
+    const controller=current?.controller_user_id===row.user_id||!current?.controller_user_id;
+    if(root)return true;
+    if(!controller)return false;
+    if(hasAny(perms,["hub_live_session","presenter_presentation_controls"]))return true;
+    if(op==="update"&&payload&&typeof payload==="object"&&!Array.isArray(payload)){
+      const next=(payload as any).presentation_state;
+      const previous=parse(current?.presentation_state||"{}",{} as Record<string,any>);
+      if(next&&typeof next==="object"&&!Array.isArray(next)){
+        const equalExcept=(keys:string[])=>{const a={...previous},b={...next};for(const key of keys){delete a[key];delete b[key];}return JSON.stringify(a)===JSON.stringify(b)};
+        const flowType=String(next.custom_slide?.type||"");
+        if(["service_flow","service_media","service_document"].includes(flowType)&&hasAny(perms,["presenter_service_flow","presenter_present_service_flow"])&&equalExcept(["custom_slide","blank","slide_index"]))return true;
+        const oldSizes=previous.text_sizes&&typeof previous.text_sizes==="object"?previous.text_sizes:{};
+        const newSizes=next.text_sizes&&typeof next.text_sizes==="object"?next.text_sizes:{};
+        const sizePermissions:Record<string,string>={lyrics:"presenter_adjust_lyrics_size",body:"presenter_adjust_scripture_size",title:"presenter_adjust_title_size",countdown:"presenter_adjust_countdown_size",serviceFlow:"presenter_adjust_flow_size"};
+        const changed=Object.keys({...oldSizes,...newSizes}).filter(key=>Number(oldSizes[key]??100)!==Number(newSizes[key]??100));
+        const canAdjustAll=hasAny(perms,["presenter_stage_display","presenter_reset_text_sizes"]);
+        const canAdjustChanged=changed.length>0&&changed.every(key=>!!sizePermissions[key]&&perms.has(sizePermissions[key]));
+        if((canAdjustAll||canAdjustChanged)&&equalExcept(["text_sizes"]))return true;
+      }
+    }
+    return false;
   }
   if(table==="worship_presentation_assets"){
     if(op==="select")return root||hasAny(perms,["hub_background_layout","presenter_background_layout","presenter_background_media","presenter_upload_background_images","presenter_upload_background_videos","presenter_apply_backgrounds","presenter_present_backgrounds","presenter_refresh_backgrounds","presenter_rename_backgrounds","presenter_categorize_backgrounds","presenter_delete_backgrounds","presenter_dedupe_backgrounds","presenter_song_presentation"]);
