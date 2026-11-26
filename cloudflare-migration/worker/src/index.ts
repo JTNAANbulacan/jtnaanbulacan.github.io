@@ -534,7 +534,7 @@ async function storageAction(req:Request,env:Env,url:URL){
   const bucket=decodeURIComponent(parts[2]);
   if(!["worship-backdrops","church-branding"].includes(bucket))return reply({error:"Unknown storage bucket."},404);
   const key=bucket+"/"+parts.slice(3).map(decodeURIComponent).join("/");
-  if(req.method==="GET"){
+  if(req.method==="GET"||req.method==="HEAD"){
     const rangeHeader=req.headers.get("Range");
     const rangeMatch=rangeHeader?.match(/^bytes=(\d*)-(\d*)$/);
     let rangeOptions:{offset?:number;length?:number;suffix?:number}|undefined;
@@ -542,26 +542,29 @@ async function storageAction(req:Request,env:Env,url:URL){
       if(!rangeMatch)return new Response(null,{status:416,headers:{"Content-Range":"bytes */*","Accept-Ranges":"bytes","Access-Control-Allow-Origin":"*"}});
       const startText=rangeMatch[1],endText=rangeMatch[2];
       if(!startText&&!endText)return new Response(null,{status:416,headers:{"Content-Range":"bytes */*","Accept-Ranges":"bytes","Access-Control-Allow-Origin":"*"}});
-      if(!startText)rangeOptions={suffix:Number(endText)};
+      if(!startText){const suffix=Number(endText);if(!Number.isSafeInteger(suffix)||suffix<=0)return new Response(null,{status:416,headers:{"Content-Range":"bytes */*","Accept-Ranges":"bytes","Access-Control-Allow-Origin":"*"}});rangeOptions={suffix}}
       else{
         const offset=Number(startText),end=endText?Number(endText):undefined;
         if(!Number.isSafeInteger(offset)||offset<0||(end!==undefined&&(!Number.isSafeInteger(end)||end<offset)))return new Response(null,{status:416,headers:{"Content-Range":"bytes */*","Accept-Ranges":"bytes","Access-Control-Allow-Origin":"*"}});
         rangeOptions={offset,...(end!==undefined?{length:end-offset+1}:{})};
       }
     }
-    const object=await env.R2.get(key,rangeOptions?{range:rangeOptions}:undefined);
+    const object=req.method==="HEAD"?await env.R2.head(key):await env.R2.get(key,rangeOptions?{range:rangeOptions}:undefined);
     if(!object)return reply({error:"File not found."},404);
     const headers=new Headers({"Cache-Control":"public, max-age=3600","Access-Control-Allow-Origin":"*","Accept-Ranges":"bytes"});
     if(object.httpMetadata?.contentType)headers.set("Content-Type",object.httpMetadata.contentType);
     if(rangeHeader){
-      const offset=object.range?.offset??0,length=object.range?.length??object.size;
-      if(length<=0||offset>=object.size)return new Response(null,{status:416,headers:{"Content-Range":`bytes */${object.size}`,"Accept-Ranges":"bytes","Access-Control-Allow-Origin":"*"}});
-      headers.set("Content-Range",`bytes ${offset}-${offset+length-1}/${object.size}`);
+      const total=object.size,requestedStart=rangeMatch[1],requestedEnd=rangeMatch[2];
+      const offset=requestedStart?Number(requestedStart):Math.max(0,total-Number(requestedEnd));
+      const end=requestedStart?(requestedEnd?Math.min(Number(requestedEnd),total-1):total-1):total-1;
+      const length=end-offset+1;
+      if(length<=0||offset>=total)return new Response(null,{status:416,headers:{"Content-Range":`bytes */${total}`,"Accept-Ranges":"bytes","Access-Control-Allow-Origin":"*"}});
+      headers.set("Content-Range",`bytes ${offset}-${end}/${total}`);
       headers.set("Content-Length",String(length));
-      return new Response(object.body,{status:206,headers});
+      return new Response(req.method==="HEAD"?null:object.body,{status:206,headers});
     }
     headers.set("Content-Length",String(object.size));
-    return new Response(object.body,{headers});
+    return new Response(req.method==="HEAD"?null:object.body,{headers});
   }
   if(req.method==="PUT"){
     const auth=await authenticate(req,env),perms=permissionsOf(auth.appMeta);
