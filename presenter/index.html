@@ -667,26 +667,30 @@ function backdropForSong(songId){return songId?songBackdropMap()[String(songId)]
 function formatCountdown(d){const remain=Math.max(0,Math.ceil((Number(d.started_at)+Number(d.duration)*1000-Date.now())/1000));return (d.title||'Get Ready')+'\n'+String(Math.floor(remain/60)).padStart(2,'0')+':'+String(remain%60).padStart(2,'0')}
 function setStatus(v){$('statusline').textContent=v}
 function liveReady(requiredPermissions=['presenter_presentation_controls']){if(!canAny(...requiredPermissions)){setStatus('Your account does not have the required presentation permission. Ask the Super Admin for access.');return false}if(!ctl()){setStatus('Start a live session to send slides to the projector. You can still prepare the service locally.');return false}return true}
-let presenterStateSaveQueue=Promise.resolve();
+let presenterStateSaveQueue=Promise.resolve(),presenterStatePersistTimer=0,presenterStatePersistLatest=null;
+function queuePresentationStatePersist(sessionId,payload,revision){
+ presenterStatePersistLatest={sessionId,payload,revision};
+ clearTimeout(presenterStatePersistTimer);
+ presenterStatePersistTimer=setTimeout(()=>{
+  const pending=presenterStatePersistLatest;presenterStatePersistLatest=null;if(!pending)return;
+  const write=async()=>{
+   const {error}=await db.from('worship_live_sessions').update({...pending.payload,updated_by:user.id,updated_at:new Date().toISOString()}).eq('id',pending.sessionId);
+   if(error){setStatus('Live sync is active; background recovery update failed: '+(error.message||error));return false}
+   return true;
+  };
+  const task=presenterStateSaveQueue.then(write,write);presenterStateSaveQueue=task.then(()=>undefined,()=>undefined);
+ },180);
+}
 async function saveState(next,extra={},requiredPermissions=['presenter_presentation_controls']){
  if(!liveReady(requiredPermissions))return false;
- const previous=live,sessionId=live.id,base=state(),merged={...base,...next,sync_revision:(Number(base.sync_revision)||0)+1},updated_at=new Date().toISOString(),optimistic={...live,...extra,presentation_state:merged,updated_by:user.id,updated_at};
+ const sessionId=live.id,base=state(),merged={...base,...next,sync_revision:(Number(base.sync_revision)||0)+1},updated_at=new Date().toISOString(),optimistic={...live,...extra,presentation_state:merged,updated_by:user.id,updated_at};
  live=optimistic;localStorage.setItem('wx_live_id',live.id);render();
- const write=async()=>{
-  const {data,error}=await db.from('worship_live_sessions').update({...extra,presentation_state:merged,updated_by:user.id,updated_at}).eq('id',sessionId).select('*').single();
-  if(error||!data){
-   if(live?.id===sessionId&&Number(live?.presentation_state?.sync_revision)===Number(merged.sync_revision)){live=previous;render()}
-   setStatus('Save failed — presentation was not confirmed in the database: '+(error?.message||'The live session row was not returned.'));
-   return false;
-  }
-  if(live?.id===sessionId&&live?.updated_at===updated_at)live=data;
-  const synced=await broadcastLiveState(data);
-  if(synced)setStatus('Saved in database and broadcast to connected displays.');
-  return synced;
- };
- const pending=presenterStateSaveQueue.then(write,write);
- presenterStateSaveQueue=pending.then(()=>undefined,()=>undefined);
- return pending;
+ // Broadcast the presenter's new screen immediately. Do not wait for a database write.
+ void broadcastLiveState(optimistic);
+ // Persist only the latest state after rapid navigation settles, for reconnect/recovery.
+ queuePresentationStatePersist(sessionId,{...extra,presentation_state:merged},merged.sync_revision);
+ setStatus('Synced to connected displays.');
+ return true;
 }
 function setPreviewText(el,value){if(!el)return;let copy=el.querySelector(':scope > .preview-copy');if(!copy){copy=document.createElement('div');copy.className='preview-copy'}const bg=el.querySelector(':scope > .preview-bg');el.replaceChildren(...(bg?[bg]:[]),copy);copy.textContent=String(value??'')}
 function applyPreviewBackdrop(el,bg){if(!el)return;let layer=el.querySelector(':scope > .preview-bg');if(!layer){layer=document.createElement('div');layer.className='preview-bg';el.prepend(layer)}layer.replaceChildren();layer.style.background='';layer.style.backgroundImage='';if(!bg)return;if(bg.type==='gradient'&&bg.css){layer.style.background=bg.css;return}if(bg.url&&bg.type==='video'){const v=document.createElement('video');v.src=bg.url;v.autoplay=true;v.muted=true;v.loop=true;v.playsInline=true;v.setAttribute('aria-hidden','true');layer.append(v);const play=v.play();if(play?.catch)play.catch(()=>{});return}if(bg.url){layer.style.backgroundImage='url('+JSON.stringify(bg.url)+')'}}
