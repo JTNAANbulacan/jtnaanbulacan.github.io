@@ -990,7 +990,22 @@ async function liveSync(snapshot=null){if(!live?.id)return;let data=snapshot;if(
   if(incomingRevision<currentRevision)return;
   if(incomingRevision===currentRevision&&data.updated_at&&live.updated_at&&Date.parse(data.updated_at)<Date.parse(live.updated_at))return;
  }else if(data.updated_at&&live.updated_at&&Date.parse(data.updated_at)<Date.parse(live.updated_at))return;
- const pv=live;live=data;if(snapshot&&W.joined&&W.follow&&data.is_live&&data.song_id===pv?.song_id&&data.playlist_id===pv?.playlist_id){const before={...(pv.presentation_state||{})},after={...(data.presentation_state||{})};for(const key of ['section_index','slide_index','sync_revision']){delete before[key];delete after[key]}if(JSON.stringify(before)===JSON.stringify(after)&&Number(data.transpose||0)===Number(pv?.transpose||0)){wxFollow();wxSyncRemoteMetro();return}}if(!data.is_live){W.joined=false;W.joinCode=null;W.follow=false;W.ann=[];W.tmp={};W.annOk=0}else if(W.joined&&W.joinCode!==data.session_code){W.joined=false;W.joinCode=null;W.follow=false}if(!ctl())W.annOk=0;try{localStorage.setItem('wx_live_id',live.id)}catch(_){}
+ const pv=live;live=data;if(snapshot&&W.joined&&W.follow&&data.is_live&&data.song_id===pv?.song_id&&data.playlist_id===pv?.playlist_id){const before={...(pv.presentation_state||{})},after={...(data.presentation_state||{})};for(const key of ['section_index','slide_index','sync_revision']){delete before[key];delete after[key]}if(JSON.stringify(before)===JSON.stringify(after)&&Number(data.transpose||0)===Number(pv?.transpose||0)){
+  // Fast path: a Presenter slide/part command needs no full song-list or workspace redraw.
+  const previousSection=Math.max(0,Number(pv?.presentation_state?.section_index)||0);
+  const previousSlide=Math.max(0,Number(pv?.presentation_state?.slide_index)||0);
+  const sectionCount=Array.isArray(W.secs)?W.secs.length:0;
+  const nextSection=sectionCount?Math.min(Math.max(0,Number(data.presentation_state?.section_index)||0),sectionCount-1):0;
+  const nextSlide=Math.max(0,Number(data.presentation_state?.slide_index)||0);
+  const sectionChanged=nextSection!==previousSection;
+  const slideChanged=nextSlide!==previousSlide;
+  W.sec=nextSection;W.lastSlide=nextSlide;
+  if(sectionChanged)wxMark(false);
+  if(sectionChanged||slideChanged)wxFollowSlide(nextSection,nextSlide);
+  if(sectionChanged)wxSay();
+  wxSyncRemoteMetro();
+  return;
+}}if(!data.is_live){W.joined=false;W.joinCode=null;W.follow=false;W.ann=[];W.tmp={};W.annOk=0}else if(W.joined&&W.joinCode!==data.session_code){W.joined=false;W.joinCode=null;W.follow=false}if(!ctl())W.annOk=0;try{localStorage.setItem('wx_live_id',live.id)}catch(_){}
  if(data.playlist_id!==pv?.playlist_id)active=lists.find(x=>x.id===data.playlist_id)||active;
  if(data.song_id!==pv?.song_id){const s=data.song_id?songs.find(x=>x.id===data.song_id):null;if(data.song_id&&!s){await load();return}current=s;W.sid=null;W.sec=0;wxStop();window.scrollTo({top:0,behavior:'auto'});}
  listsDraw();draw();if(W.follow){wxFollow();if(W.joined&&data.song_id!==pv?.song_id)wxSay()}wxSyncRemoteMetro()}
