@@ -675,7 +675,7 @@ async function saveState(next,extra={},requiredPermissions=['presenter_presentat
  const write=async()=>{
   const {data,error}=await db.from('worship_live_sessions').update({...extra,presentation_state:merged,updated_by:user.id,updated_at}).eq('id',sessionId).select('*').single();
   if(error||!data){
-   if(live?.id===sessionId&&live?.updated_at===updated_at){live=previous;render()}
+   if(live?.id===sessionId&&Number(live?.presentation_state?.sync_revision)===Number(merged.sync_revision)){live=previous;render()}
    setStatus('Save failed — presentation was not confirmed in the database: '+(error?.message||'The live session row was not returned.'));
    return false;
   }
