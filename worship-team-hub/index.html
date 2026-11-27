@@ -936,7 +936,31 @@ function wxPost(){applyStageRole();if(!current){$('strip').innerHTML='';wxBpm();
  $('key').textContent=current.original_key?cx(current.original_key.trim(),syn):'—';$('mkv').textContent=(W.off>0?'+':'')+W.off;$('fm').textContent='♯/♭ '+({auto:'Auto','#':'♯','b':'♭'}[W.fm]);
  wxBpm();const k=wxKey();if(k&&k!==W.key){W.key=k;if(W.on)wxPad()}wxKeys();wxAnns();wxTools();requestAnimationFrame(wxSize);if(WX_MONITOR)wxMonitorRender()}
 /* realtime channel: scroll + live drawing; presence count */
-function wxChan(){if(W.bc)db.removeChannel(W.bc);const k=user.id+'.'+Math.random().toString(36).slice(2,6),sid=live?.id||'none';W.bc=db.channel('wx-live-'+sid,{config:{broadcast:{self:false},presence:{key:k}}}).on('broadcast',{event:'m'},({payload})=>wxRecv(payload)).on('presence',{event:'sync'},()=>{$('online').textContent='👥 '+Object.keys(W.bc.presenceState()).length}).subscribe(s=>{if(s==='SUBSCRIBED')W.bc.track({at:Date.now()})});try{navigator.wakeLock?.request('screen')}catch(_){}}
+let wxChannelReady=false,wxChannelStatus='CLOSED';
+function wxChan(){
+ if(W.bc)db.removeChannel(W.bc);
+ wxChannelReady=false;wxChannelStatus='CLOSED';
+ const k=user.id+'.'+Math.random().toString(36).slice(2,6),sid=live?.id||'none';
+ const channel=db.channel('wx-live-'+sid,{config:{broadcast:{self:false},presence:{key:k}}});
+ W.bc=channel
+  .on('broadcast',{event:'m'},({payload})=>{
+   try{const result=wxRecv(payload);if(result&&typeof result.catch==='function')result.catch(e=>console.error('Live broadcast handler failed:',e))}
+   catch(e){console.error('Live broadcast handler failed:',e)}
+  })
+  .on('presence',{event:'sync'},()=>{$('online').textContent='👥 '+Object.keys(channel.presenceState()).length})
+  .subscribe(status=>{
+   wxChannelStatus=status;
+   wxChannelReady=status==='SUBSCRIBED';
+   if(status==='SUBSCRIBED'){
+    channel.track({at:Date.now()});
+    if(W.joined)$('status').textContent='Realtime connected · following live session';
+   }else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status)){
+    if(W.joined)$('status').textContent='Realtime reconnecting…';
+    console.warn('Worship Hub realtime channel status:',status);
+   }
+  });
+ try{navigator.wakeLock?.request('screen')}catch(_){}
+}
 function wxSend(p){if(W.bc)return W.bc.send({type:'broadcast',event:'m',payload:p});return Promise.resolve({status:'error',error:'Realtime channel is not connected.'})}
 async function wxSave(v){
  if(!ctl()||!live?.is_live||!live?.id)return false;
@@ -971,14 +995,32 @@ async function liveSync(snapshot=null){if(!live?.id)return;let data=snapshot;if(
  if(data.song_id!==pv?.song_id){const s=data.song_id?songs.find(x=>x.id===data.song_id):null;if(data.song_id&&!s){await load();return}current=s;W.sid=null;W.sec=0;wxStop();window.scrollTo({top:0,behavior:'auto'});}
  listsDraw();draw();if(W.follow){wxFollow();if(W.joined&&data.song_id!==pv?.song_id)wxSay()}wxSyncRemoteMetro()}
 function wxPos(){const y=window.scrollY+90;let s=0,fr=0;document.querySelectorAll('.sw').forEach((e,i)=>{const t=e.getBoundingClientRect().top+window.scrollY;if(t<=y){s=i;fr=Math.min(1,Math.max(0,(y-t)/Math.max(1,e.offsetHeight)))}});return s*1000+Math.round(fr*999)}
-function wxFollowSlide(sectionIndex,slideIndex){requestAnimationFrame(()=>{const section=$('sw'+sectionIndex);if(!section)return;const lines=[...section.children].filter(el=>el.matches('.ln,.tx'));if(!lines.length)return;const target=lines[Math.min(lines.length-1,Math.max(0,slideIndex)*2)];if(!target)return;const anchorBottom=wxWorkspaceAnchorBottom(),top=target.getBoundingClientRect().top+window.scrollY-anchorBottom-16;window.scrollTo(0,Math.max(0,top))})}
-function wxFollow(){if((ctl()&&!WX_DISPLAY)||!W.follow||!live)return;const state=wxPresentationState(),idx=Math.max(0,Number(state.section_index)||0);if(idx!==W.sec){W.sec=idx;W.lastSlide=-1;wxMark(false);wxSay()}const slide=Math.max(0,Number(state.slide_index)||0);if(W.joined&&!WX_DISPLAY&&slide!==W.lastSlide){W.lastSlide=slide;wxFollowSlide(W.sec,slide)}}
+function wxFollowSlide(sectionIndex,slideIndex){
+ requestAnimationFrame(()=>{
+  const section=$('sw'+sectionIndex);if(!section)return;
+  // Refit the newly selected part before measuring its target line.
+  wxFitPart(sectionIndex);
+  const lines=[...section.children].filter(el=>el.matches('.ln,.tx'));
+  // Empty/instrumental parts still need to follow the Presenter selection.
+  const target=lines.length?lines[Math.min(lines.length-1,Math.max(0,slideIndex)*2)]:(section.querySelector('.sp')||section);
+  const anchorBottom=wxWorkspaceAnchorBottom(),top=target.getBoundingClientRect().top+window.scrollY-anchorBottom-16;
+  window.scrollTo(0,Math.max(0,top));
+ });
+}
+function wxFollow(){
+ if((ctl()&&!WX_DISPLAY)||!W.follow||!live)return;
+ const state=wxPresentationState(),count=Array.isArray(W.secs)?W.secs.length:0;
+ const requested=Math.max(0,Number(state.section_index)||0),idx=count?Math.min(requested,count-1):0;
+ if(idx!==W.sec){W.sec=idx;W.lastSlide=-1;wxMark(false);wxSay()}
+ const slide=Math.max(0,Number(state.slide_index)||0);
+ if(W.joined&&!WX_DISPLAY&&slide!==W.lastSlide){W.lastSlide=slide;wxFollowSlide(W.sec,slide)}
+}
 setInterval(()=>{if(user&&(W.follow||WX_MONITOR||WX_DISPLAY)&&live?.is_live)liveSync()},2500);
 
 /* Mobile pull-to-refresh: only starts at the top edge, so normal song scrolling is untouched. */
 (()=>{let startY=0,delta=0,tracking=false,busy=false;const hint=$('mobileRefreshHint');const mobile=()=>window.matchMedia('(max-width: 768px)').matches;const blocked=()=>!!document.querySelector('.modal.show')||document.body.classList.contains('no-scroll');document.addEventListener('touchstart',e=>{if(!mobile()||busy||blocked()||window.scrollY>2||e.touches.length!==1)return;startY=e.touches[0].clientY;delta=0;tracking=startY<100},{passive:true});document.addEventListener('touchmove',e=>{if(!tracking||busy||!e.touches.length)return;delta=Math.max(0,e.touches[0].clientY-startY);if(delta>8){hint.classList.add('show');hint.textContent=delta>78?'↻ Release to refresh':'↓ Pull down to refresh';if(delta>78)e.preventDefault()}},{passive:false});document.addEventListener('touchend',async()=>{if(!tracking)return;tracking=false;if(delta>78&&!busy){busy=true;hint.classList.add('show','refreshing');hint.textContent='↻ Refreshing…';try{if(user){await load();if(isSuperAdmin())await loadAccountHistory();$('status').textContent='● Realtime connected'}else{const {data:{session}}=await db.auth.getSession();await enter(session)}hint.textContent='✓ Updated'}catch(err){hint.textContent='Could not refresh';console.error('Pull-to-refresh failed:',err)}await new Promise(r=>setTimeout(r,650));hint.classList.remove('show','refreshing');busy=false}else{hint.classList.remove('show');hint.classList.remove('refreshing')}delta=0},{passive:true});document.addEventListener('touchcancel',()=>{tracking=false;delta=0;hint.classList.remove('show','refreshing')},{passive:true})})();
 
-function wxRecv(p){if(!p)return;if(['pt','mk','un','cl','note'].includes(p.k)&&!live?.is_live)return;if(p.k==='state'){if(WX_MONITOR||WX_DISPLAY||(!ctl()&&W.follow))liveSync(p.row||null);return}if(p.k==='pt'){const t=W.tmp[p.m.id]||(W.tmp[p.m.id]={...p.m,pts:[]});t.pts.push(...p.m.pts);wxRender();return}if(p.k==='mk'){delete W.tmp[p.m.id];if(!W.ann.some(x=>x.id===p.m.id))W.ann.push(p.m);wxRender();if(ctl())wxPersist();return}if(p.k==='un'){W.ann=W.ann.filter(x=>x.id!==p.id);wxRender();if(ctl())wxPersist();return}if(p.k==='cl'){W.ann=W.ann.filter(x=>x.song!==p.song);wxRender();if(ctl())wxPersist();return}if(p.k==='note'){live.annotations=[...(live?.annotations||[]).filter(x=>!x.t&&!W.ann.some(a=>a.id===x.id)),p.m,...W.ann];draw();if(ctl())wxSave({annotations:live.annotations});return}if(ctl())return;if(p.k==='part'&&W.follow){const idx=Math.max(0,Number(p.section_index)||0);if(idx!==W.sec){W.sec=idx;wxMark(true);wxSay()}return}}
+function wxRecv(p){if(!p)return;if(['pt','mk','un','cl','note'].includes(p.k)&&!live?.is_live)return;if(p.k==='state'){if(WX_MONITOR||WX_DISPLAY||(!ctl()&&W.follow))void liveSync(p.row||null).catch(e=>{console.error('Live state update failed:',e);$('status').textContent='Live update error: '+(e?.message||e)});return}if(p.k==='pt'){const t=W.tmp[p.m.id]||(W.tmp[p.m.id]={...p.m,pts:[]});t.pts.push(...p.m.pts);wxRender();return}if(p.k==='mk'){delete W.tmp[p.m.id];if(!W.ann.some(x=>x.id===p.m.id))W.ann.push(p.m);wxRender();if(ctl())wxPersist();return}if(p.k==='un'){W.ann=W.ann.filter(x=>x.id!==p.id);wxRender();if(ctl())wxPersist();return}if(p.k==='cl'){W.ann=W.ann.filter(x=>x.song!==p.song);wxRender();if(ctl())wxPersist();return}if(p.k==='note'){live.annotations=[...(live?.annotations||[]).filter(x=>!x.t&&!W.ann.some(a=>a.id===x.id)),p.m,...W.ann];draw();if(ctl())wxSave({annotations:live.annotations});return}if(ctl())return;if(p.k==='part'&&W.follow){const idx=Math.max(0,Number(p.section_index)||0);if(idx!==W.sec){W.sec=idx;wxMark(true);wxSay()}return}}
 /* drawing layer (anchored to each section so it lines up on any screen size) */
 const cv=$('cv'),c2=cv.getContext('2d'),wxId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);let dr=null;
 function wxSize(){const r=$('lw');if(!r)return;const d=window.devicePixelRatio||1,w=r.clientWidth,h=r.clientHeight;cv.width=w*d;cv.height=h*d;cv.style.width=w+'px';cv.style.height=h+'px';c2.setTransform(d,0,0,d,0,0);wxRender();wxFitPart(W.sec)}
