@@ -959,6 +959,13 @@ function wxChan(){
     console.warn('Worship Hub realtime channel status:',status);
    }
   });
+ if(W.joined&&live?.id&&window.JTNAANRTC){
+  window.JTNAANRTC.startViewer(db,live.id,payload=>{
+   if(!W.joined||payload?.k!=="state")return;
+   try{const result=wxRecv(payload);if(result&&typeof result.catch==="function")result.catch(e=>console.error("Direct live sync handler failed:",e))}
+   catch(e){console.error("Direct live sync handler failed:",e)}
+  },status=>{if(W.joined&&status)$("status").textContent=status});
+ }
  try{navigator.wakeLock?.request('screen')}catch(_){}
 }
 function wxSend(p){if(W.bc)return W.bc.send({type:'broadcast',event:'m',payload:p});return Promise.resolve({status:'error',error:'Realtime channel is not connected.'})}
@@ -1005,7 +1012,7 @@ async function liveSync(snapshot=null){if(!live?.id)return;let data=snapshot;if(
   if(sectionChanged)wxSay();
   wxSyncRemoteMetro();
   return;
-}}if(!data.is_live){W.joined=false;W.joinCode=null;W.follow=false;W.ann=[];W.tmp={};W.annOk=0}else if(W.joined&&W.joinCode!==data.session_code){W.joined=false;W.joinCode=null;W.follow=false}if(!ctl())W.annOk=0;try{localStorage.setItem('wx_live_id',live.id)}catch(_){}
+}}if(!data.is_live){window.JTNAANRTC?.stop('viewer',data.id);W.joined=false;W.joinCode=null;W.follow=false;W.ann=[];W.tmp={};W.annOk=0}else if(W.joined&&W.joinCode!==data.session_code){W.joined=false;W.joinCode=null;W.follow=false}if(!ctl())W.annOk=0;try{localStorage.setItem('wx_live_id',live.id)}catch(_){}
  if(data.playlist_id!==pv?.playlist_id)active=lists.find(x=>x.id===data.playlist_id)||active;
  if(data.song_id!==pv?.song_id){const s=data.song_id?songs.find(x=>x.id===data.song_id):null;if(data.song_id&&!s){await load();return}current=s;W.sid=null;W.sec=0;wxStop();window.scrollTo({top:0,behavior:'auto'});}
  listsDraw();draw();if(W.follow){wxFollow();if(W.joined&&data.song_id!==pv?.song_id)wxSay()}wxSyncRemoteMetro()}
@@ -1419,4 +1426,4 @@ document.querySelectorAll('[data-workspace-target]').forEach(btn=>btn.addEventLi
 }));
 $('workspaceNewSong').onclick=()=>$('newsong').click();
 $('workspaceLiveMonitor').onclick=()=>$('presOpenMonitor').click();
-</script></body></html>
+</script><script src="/worship-team-hub/live-sync-rtc.js"></script></body></html>
