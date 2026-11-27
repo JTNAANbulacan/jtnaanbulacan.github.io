@@ -474,8 +474,8 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
       const nextTranspose=Number(change.transpose);
       const validTranspose=Number.isInteger(nextTranspose)&&nextTranspose>=-11&&nextTranspose<=11;
       const attributedToCaller=!change.updated_by||change.updated_by===row.user_id;
-      const canAdjust=hasAny(perms,["presenter_stage_display","presenter_adjust_chord_key"]);
-      const canReset=hasAny(perms,["presenter_stage_display","presenter_reset_chord_key"])&&nextTranspose===0;
+      const canAdjust=hasAny(perms,["hub_chords_view","presenter_stage_display","presenter_adjust_chord_key"]);
+      const canReset=hasAny(perms,["hub_chords_view","presenter_stage_display","presenter_reset_chord_key"])&&nextTranspose===0;
       if(onlyTranspose&&validTranspose&&attributedToCaller&&(canAdjust||canReset))return true;
     }
     if(op==="update"&&payload&&typeof payload==="object"&&!Array.isArray(payload)){
