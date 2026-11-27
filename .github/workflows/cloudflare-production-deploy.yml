@@ -1,21 +1,19 @@
 name: Deploy JTNAAN Cloudflare production app
 
 on:
-  push:
-    branches:
-      - cloudflare-migration-prep
-    paths:
-      - ".github/workflows/cloudflare-production-deploy.yml"
-      - "cloudflare-migration/client/**"
-      - "worship-team-hub/**"
-      - "presenter/**"
-      - "cloudflare-migration/worker/src/**"
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type DEPLOY PRODUCTION to continue"
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   deploy-production:
+    if: ${{ inputs.confirm == 'DEPLOY PRODUCTION' }}
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
