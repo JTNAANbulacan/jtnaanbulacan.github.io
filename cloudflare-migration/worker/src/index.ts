@@ -393,7 +393,10 @@ function permissionsOf(meta:Record<string,unknown>){
   return new Set<string>();
 }
 function hasAny(set:Set<string>,keys:string[]){return keys.some(k=>set.has(k));}
-function isRoot(row:AuthRow){return row.status==="active"&&row.role==="super_admin"&&norm(row.username)==="admin@mart";}
+// Admin@Mart is a reserved, unique login identity. Use its normalized account key as the
+// authoritative root identity so an imported/stale role value cannot lock the owner out.
+// The account must still be active; ordinary accounts cannot register or rename to this key.
+function isRoot(row:AuthRow){return row.status==="active"&&norm(row.username_key)==="admin@mart";}
 function parseRow(table:string,row:Record<string,unknown>){
   const out={...row};
   for(const key of JSON_FIELDS[table]||[])if(typeof out[key]==="string")out[key]=parse(out[key] as string,[]);
