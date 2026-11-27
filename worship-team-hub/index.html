@@ -1003,8 +1003,15 @@ function wxFollowSlide(sectionIndex,slideIndex){
   const lines=[...section.children].filter(el=>el.matches('.ln,.tx'));
   // Empty/instrumental parts still need to follow the Presenter selection.
   const target=lines.length?lines[Math.min(lines.length-1,Math.max(0,slideIndex)*2)]:(section.querySelector('.sp')||section);
-  const anchorBottom=wxWorkspaceAnchorBottom(),top=target.getBoundingClientRect().top+window.scrollY-anchorBottom-16;
-  window.scrollTo(0,Math.max(0,top));
+  // Center the presenter's selected lyric line/part in the joiner's visible phone viewport.
+  // visualViewport accounts for mobile browser chrome and on-screen viewport changes.
+  const viewportTop=window.visualViewport?.offsetTop||0;
+  const viewportHeight=window.visualViewport?.height||window.innerHeight;
+  const targetRect=target.getBoundingClientRect();
+  const targetCenter=targetRect.top+targetRect.height/2;
+  const viewportCenter=viewportTop+viewportHeight/2;
+  const top=window.scrollY+targetCenter-viewportCenter;
+  window.scrollTo({top:Math.max(0,top),behavior:'auto'});
  });
 }
 function wxFollow(){
