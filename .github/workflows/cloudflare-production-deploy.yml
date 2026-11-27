@@ -36,14 +36,14 @@ jobs:
       - name: Install Worker dependencies
         working-directory: cloudflare-migration/worker
         run: npm install --ignore-scripts --no-audit --no-fund
-      - name: Type-check Worker before staging deployment
+      - name: Type-check Worker before production deployment
         working-directory: cloudflare-migration/worker
         run: npm run typecheck
       - name: Syntax-check browser compatibility adapter
         run: node --check cloudflare-migration/client/supabase-compat.js
       - name: Validate all migrated app entry points
         run: node cloudflare-migration/scripts/check-apps.mjs
-      - name: Validate D1 schema before staging deployment
+      - name: Validate D1 schema before production deployment
         run: |
           python - <<'PY'
           import sqlite3
