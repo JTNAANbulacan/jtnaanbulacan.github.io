@@ -111,10 +111,17 @@ class Channel {
     }
   }
   async broadcastPoll(){
+    let initialized=false;
     while(!this.closed){
       try{
-        const result=await this.client.request("/api/realtime/broadcast",{method:"GET",query:{channel:this.name,since:this.broadcastSince}});
-        for(const item of result.data||[]){this.broadcastSince=Math.max(this.broadcastSince,Number(item.id)||0);this.dispatchBroadcast(item.payload);}
+        if(!initialized){
+          const latest=await this.client.request("/api/realtime/broadcast",{method:"GET",query:{channel:this.name,latest:"1"}});
+          this.broadcastSince=Math.max(this.broadcastSince,Number(latest.cursor)||0);
+          initialized=true;
+        }else{
+          const result=await this.client.request("/api/realtime/broadcast",{method:"GET",query:{channel:this.name,since:this.broadcastSince}});
+          for(const item of result.data||[]){this.broadcastSince=Math.max(this.broadcastSince,Number(item.id)||0);this.dispatchBroadcast(item.payload);}
+        }
       }catch{}
       await new Promise(r=>setTimeout(r,300));
     }
