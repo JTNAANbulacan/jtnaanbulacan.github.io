@@ -613,7 +613,7 @@ const ctl=()=>!!user&&live?.controller_user_id===user.id&&!!live?.is_live;
 const WSEC=/^\s*(?:\[\s*[^\]\n]{1,70}\s*\]|(intro|verse|pre[- ]?chorus|chorus|bridge|interlude|instrumental|tag|outro|ending|refrain|turnaround|vamp|coda|solo|hook)\b[^\]\n]*\]?)\s*:?\s*$/i;
 const WCH=/^[A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add)?\d*(?:\/[A-G](?:#|b)?)?$/i;
 function cleanLine(line){let s=String(line||'').replace(/\[[A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add)?\d*(?:\/[A-G](?:#|b)?)?\]/gi,'').replace(/\s{2,}/g,' ').trim();if(!s||s.split(/\s+/).every(t=>WCH.test(t)))return '';return s}
-function parseSong(song){const raw=String(song?.lyrics_chords||'').replace(/\r/g,'');const out=[];let cur=null;for(const line of raw.split('\n')){if(WSEC.test(line)){cur={name:line.replace(/[\[\]:]/g,'').trim(),lines:[]};out.push(cur)}else{if(!cur){cur={name:'Lyrics',lines:[]};out.push(cur)}cur.lines.push(line)}}if(!out.length)out.push({name:'Lyrics',lines:[]});return out.map(x=>({...x,displayLines:x.lines.map(cleanLine).filter(Boolean)}))}
+function parseSong(song){const raw=String(song?.lyrics_chords||'').replace(/\r/g,'');const out=[];let cur=null;for(const line of raw.split('\n')){if(WSEC.test(line)){cur={name:line.replace(/[\[\]:]/g,'').trim(),lines:[]};out.push(cur)}else{if(!cur){cur={name:'Lyrics',lines:[],implicit:true};out.push(cur)}cur.lines.push(line)}}const kept=out.filter(x=>!x.implicit||x.lines.some(l=>l.trim()));out.length=0;out.push(...kept);if(!out.length)out.push({name:'Lyrics',lines:[]});return out.map(x=>({...x,displayLines:x.lines.map(cleanLine).filter(Boolean)}))}
 function currentSlides(){const s=sections[sectionIndex];if(!s)return[];const a=s.displayLines;const result=[];for(let i=0;i<a.length;i+=2)result.push(a.slice(i,i+2).join('\n'));return result.length?result:['']}
 const LOCAL_PRESENTATION_DRAFT_KEY='jtnaan_presenter_draft_v1';
 let localPresentationDraft={};
@@ -794,7 +794,7 @@ async function joinLiveSession(){
   if(error)throw error;
   if(!data)throw new Error('Session not found. Check the code or ask the controller for the current code.');
   const url='../worship-team-hub/?wx_join='+encodeURIComponent(code)+'&wx_role='+encodeURIComponent(role);
-  location.href=url;
+  try{(window.top&&window.top!==window?window.top:window).location.href=url}catch(_){location.href=url}
  }catch(e){$('joinSessionStatus').textContent=e.message||'Could not join this session.';btn.disabled=false}
 }
 async function endLive(){if(!hasPermission('presenter_presentation_controls')){setStatus('Your account does not have Presentation Controls permission.');return}if(!ctl()||!confirm('End this live session for everyone?'))return;const endedAt=new Date().toISOString(),endedState={...state(),session_timer_ended_at:endedAt,session_ended_by:user.id,session_end_reason:'End Session'};const {error}=await db.from('worship_live_sessions').update({is_live:false,controller_user_id:null,session_code:null,presentation_state:endedState,updated_by:user.id,updated_at:endedAt}).eq('id',live.id);if(error){setStatus(error.message);return}live={...live,is_live:false,controller_user_id:null,session_code:null,presentation_state:endedState,updated_at:endedAt};broadcastLiveState();render();setStatus('Live session ended.')}
