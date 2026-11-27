@@ -1,18 +1,19 @@
 name: Import verified Supabase data into Cloudflare production
 
 on:
-  push:
-    branches:
-      - cloudflare-migration-prep
-    paths:
-      - ".github/workflows/cloudflare-production-db-import.yml"
-      - "cloudflare-migration/scripts/import-production-db.mjs"
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type IMPORT PRODUCTION DATA to continue"
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   import-production-data:
+    if: ${{ inputs.confirm == 'IMPORT PRODUCTION DATA' }}
     runs-on: ubuntu-latest
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
