@@ -831,7 +831,11 @@ function wxFitPart(index=W.sec){
  const target=parts[index];if(!target)return;
  const lane=$('.playbox');
  const headerBottom=wxWorkspaceAnchorBottom();
- const laneTop=lane?lane.getBoundingClientRect().top:window.innerHeight;
+ // Joined musician/vocalist views intentionally hide the playback controls.
+ // A hidden element reports a top position of 0, which previously made the
+ // fit calculation collapse the active part to the 100px minimum.
+ const laneVisible=!!(lane&&lane.getClientRects().length&&getComputedStyle(lane).display!=='none');
+ const laneTop=laneVisible?lane.getBoundingClientRect().top:window.innerHeight;
  const available=Math.max(100,laneTop-headerBottom-34);
  const fullHeight=target.getBoundingClientRect().height;
  if(fullHeight<=available)return;
