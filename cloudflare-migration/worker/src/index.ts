@@ -454,7 +454,21 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
     if(op==="delete")return root||(own?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_remove_service_songs","hub_setlist"]));
   }
   if(table==="worship_live_sessions"||table==="worship_live_state"){
-    if(op==="select")return table==="worship_live_state"||root||hasAny(perms,["hub_live_session","hub_lyrics_display","hub_chords_view","presenter_song_presentation","presenter_presentation_controls"]);
+    if(op==="select"){
+      if(table==="worship_live_state"||root)return true;
+      if(!hasAny(perms,["hub_live_session","hub_lyrics_display","hub_chords_view","presenter_song_presentation","presenter_presentation_controls"]))return false;
+      // Members may read only the currently active live session needed by the
+      // live workspace. Unfiltered reads (used by Session History) are Super Admin only.
+      if(filters.some(f=>f.column==="is_live"&&f.op==="eq"&&f.value===true))return true;
+      const codeFilter=filters.find(f=>f.column==="session_code"&&f.op==="eq");
+      if(codeFilter)return true; // exact six-digit join-code lookup; never a history listing
+      const idFilter=filters.find(f=>f.column==="id"&&f.op==="eq");
+      if(idFilter){
+        const active=await env.DB.prepare("SELECT 1 AS ok FROM worship_live_sessions WHERE id=? AND is_live=1 LIMIT 1").bind(String(idFilter.value)).first();
+        return !!active;
+      }
+      return false;
+    }
     if(op==="insert")return root||((payload as any)?.controller_user_id===row.user_id&&hasAny(perms,["hub_live_session"]))||((payload as any)?.controller_user_id===row.user_id&&hasAny(perms,["presenter_song_presentation"])&&hasAny(perms,["presenter_presentation_controls"]));
     const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
     const current=id?(table==="worship_live_sessions"?await env.DB.prepare("SELECT controller_user_id,presentation_state FROM worship_live_sessions WHERE id=?").bind(String(id)).first<{controller_user_id:string|null;presentation_state:string|null}>():await env.DB.prepare("SELECT controller_user_id FROM worship_live_state WHERE id=?").bind(String(id)).first<{controller_user_id:string|null;presentation_state?:string|null}>()):null;
