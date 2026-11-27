@@ -616,6 +616,11 @@ async function realtimeAction(req:Request,env:Env,url:URL){
   }
   if(path==="/api/realtime/broadcast"&&req.method==="GET"){
     const auth=await authenticate(req,env),channel=url.searchParams.get("channel")||"",since=Number(url.searchParams.get("since")||0);
+    if(!channel||channel.length>120)return reply({error:"Invalid channel."},400);
+    if(url.searchParams.get("latest")==="1"){
+      const latest=await env.DB.prepare("SELECT COALESCE(MAX(id),0) AS cursor FROM realtime_broadcasts WHERE channel=?").bind(channel).first<{cursor:number}>();
+      return reply({data:[],cursor:Number(latest?.cursor)||0});
+    }
     const rows=await env.DB.prepare("SELECT id,payload,created_at FROM realtime_broadcasts WHERE channel=? AND id>? ORDER BY id ASC LIMIT 100").bind(channel,since).all<{id:number;payload:string;created_at:string}>();
     return reply({data:(rows.results||[]).map(x=>({id:x.id,payload:parse(x.payload,{}),created_at:x.created_at}))});
   }
@@ -656,11 +661,11 @@ async function dataAction(req:Request,env:Env){
       else{const opMap:Record<string,string>={eq:"=",neq:"<>",gt:">",gte:">=",lt:"<",lte:"<="};const sqlOp=opMap[f.op];if(!sqlOp)throw new Error("Unsupported filter operator.");filterSql.push(col+" "+sqlOp+" ?");values.push(value);}
     }
     if(op==="select"&&auth&&!isRoot(auth.row)){
-      if(table==="worship_live_sessions"&&!filters.some(f=>f.column==="id"&&f.op==="eq")){
+      if(table==="worship_live_sessions"){
         // Session History stays Super Admin only: everyone else sees live sessions only (or one session looked up by its id).
         filterSql.push("is_live=1");
       }
-      if(table==="worship_songs"&&!hasAny(permissionsOf(auth.appMeta),["hub_song_library","hub_add_song","hub_live_session","hub_lyrics_display","hub_chords_view","hub_setlist","presenter_song_presentation"])){
+      if(table==="worship_songs"&&!hasAny(permissionsOf(auth.appMeta),["hub_song_library","hub_add_song","hub_setlist","hub_live_session","presenter_song_library","presenter_add_song","presenter_song_presentation"])){
         // Joiners without song permissions only see songs of live sessions (plus the app logo row).
         filterSql.push("(title='__app_logo__' OR id IN (SELECT song_id FROM worship_playlist_songs WHERE playlist_id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1)) OR id IN (SELECT song_id FROM worship_live_sessions WHERE is_live=1 AND song_id IS NOT NULL))");
       }
