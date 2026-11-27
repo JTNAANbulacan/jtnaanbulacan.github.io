@@ -1048,7 +1048,7 @@ function presenterPadSetSongKey(){
 function presenterTransposeLabel(n){const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];const raw=String(selected?.original_key||'').match(/^[A-G](?:#|b)?/i)?.[0]||'';if(!raw)return n===0?'Original':(n>0?'+':'')+n+' semitones';const map={Db:'C#',Eb:'D#',Gb:'F#',Ab:'G#',Bb:'A#'},key=map[raw]||raw,idx=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'].indexOf(key);return idx<0?raw:(names[(idx+n%12+12)%12]||raw)}
 function renderPresenterTranspose(){
  const n=Number(live?.transpose)||0;if($('presenterKeyValue'))$('presenterKeyValue').textContent=presenterTransposeLabel(n);
- const allowed=!!ctl()&&hasPermission('presenter_presentation_controls')&&canAny('presenter_stage_display','presenter_adjust_chord_key','presenter_reset_chord_key');
+  const allowed=!!ctl()&&canAny('presenter_stage_display','presenter_adjust_chord_key','presenter_reset_chord_key');
  ['presenterKeyDown','presenterKeyUp','presenterKeyReset'].forEach(id=>{if($(id))$(id).disabled=!allowed});
  if($('presenterKeyStatus'))$('presenterKeyStatus').textContent=allowed?'Changes apply to the active live session and connected Worship Hub chord displays.':'Only the live session controller with Presentation Controls can change the shared key.';
  presenterPadSetSongKey();
