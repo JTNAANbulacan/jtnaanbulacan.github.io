@@ -462,11 +462,22 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
     if(op==="select")return true; // any active account may follow a live session; dataAction hides ended sessions (history) from non-admins
     if(op==="insert")return root||((payload as any)?.controller_user_id===row.user_id&&hasAny(perms,["hub_live_session"]))||((payload as any)?.controller_user_id===row.user_id&&hasAny(perms,["presenter_song_presentation"])&&hasAny(perms,["presenter_presentation_controls"]));
     const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
-    const current=id?(table==="worship_live_sessions"?await env.DB.prepare("SELECT controller_user_id,presentation_state FROM worship_live_sessions WHERE id=?").bind(String(id)).first<{controller_user_id:string|null;presentation_state:string|null}>():await env.DB.prepare("SELECT controller_user_id FROM worship_live_state WHERE id=?").bind(String(id)).first<{controller_user_id:string|null;presentation_state?:string|null}>()):null;
+    const current=id?(table==="worship_live_sessions"?await env.DB.prepare("SELECT controller_user_id,presentation_state,transpose FROM worship_live_sessions WHERE id=?").bind(String(id)).first<{controller_user_id:string|null;presentation_state:string|null;transpose:number|null}>():await env.DB.prepare("SELECT controller_user_id,transpose FROM worship_live_state WHERE id=?").bind(String(id)).first<{controller_user_id:string|null;presentation_state?:string|null;transpose:number|null}>()):null;
     const controller=current?.controller_user_id===row.user_id||!current?.controller_user_id;
     if(root)return true;
     if(!controller)return false;
     if(hasAny(perms,["hub_live_session","presenter_presentation_controls"]))return true;
+    // Allow the narrowly scoped CHORD KEY controls without granting general live-session editing.
+    if(op==="update"&&payload&&typeof payload==="object"&&!Array.isArray(payload)){
+      const change=payload as Record<string,unknown>,keys=Object.keys(change);
+      const onlyTranspose=keys.length>0&&keys.every(key=>["transpose","updated_by","updated_at"].includes(key));
+      const nextTranspose=Number(change.transpose);
+      const validTranspose=Number.isInteger(nextTranspose)&&nextTranspose>=-11&&nextTranspose<=11;
+      const attributedToCaller=!change.updated_by||change.updated_by===row.user_id;
+      const canAdjust=hasAny(perms,["hub_chords_view","presenter_stage_display","presenter_adjust_chord_key"]);
+      const canReset=hasAny(perms,["hub_chords_view","presenter_stage_display","presenter_reset_chord_key"])&&nextTranspose===0;
+      if(onlyTranspose&&validTranspose&&attributedToCaller&&(canAdjust||canReset))return true;
+    }
     if(op==="update"&&payload&&typeof payload==="object"&&!Array.isArray(payload)){
       const next=(payload as any).presentation_state;
       const previous=parse(current?.presentation_state||"{}",{} as Record<string,any>);
