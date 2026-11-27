@@ -937,7 +937,7 @@ function wxPost(){applyStageRole();if(!current){$('strip').innerHTML='';wxBpm();
  wxBpm();const k=wxKey();if(k&&k!==W.key){W.key=k;if(W.on)wxPad()}wxKeys();wxAnns();wxTools();requestAnimationFrame(wxSize);if(WX_MONITOR)wxMonitorRender()}
 /* realtime channel: scroll + live drawing; presence count */
 function wxChan(){if(W.bc)db.removeChannel(W.bc);const k=user.id+'.'+Math.random().toString(36).slice(2,6),sid=live?.id||'none';W.bc=db.channel('wx-live-'+sid,{config:{broadcast:{self:false},presence:{key:k}}}).on('broadcast',{event:'m'},({payload})=>wxRecv(payload)).on('presence',{event:'sync'},()=>{$('online').textContent='👥 '+Object.keys(W.bc.presenceState()).length}).subscribe(s=>{if(s==='SUBSCRIBED')W.bc.track({at:Date.now()})});try{navigator.wakeLock?.request('screen')}catch(_){}}
-function wxSend(p){if(W.bc)W.bc.send({type:'broadcast',event:'m',payload:p})}
+function wxSend(p){if(W.bc)return W.bc.send({type:'broadcast',event:'m',payload:p});return Promise.resolve({status:'error',error:'Realtime channel is not connected.'})}
 async function wxSave(v){
  if(!ctl()||!live?.is_live||!live?.id)return false;
  const sessionId=live.id,updated_at=new Date().toISOString(),payload={...v};
@@ -948,13 +948,24 @@ async function wxSave(v){
  const {data,error}=await db.from('worship_live_sessions').update({...payload,updated_by:user.id,updated_at}).eq('id',sessionId).select('*').single();
  if(error||!data){$('status').textContent='Sync save failed — database did not confirm the update: '+(error?.message||'No updated session row was returned.');return false}
  live=data;
- wxSend({k:'state',row:data});
+ let broadcasted=false,lastBroadcastError=null;
+ for(let attempt=0;attempt<3;attempt++){
+  try{
+   const result=await wxSend({k:'state',row:data});
+   if(result?.status!=='error'){broadcasted=true;break}
+   lastBroadcastError=result.error||'Realtime broadcast was rejected.';
+  }catch(e){lastBroadcastError=e?.message||String(e)}
+  if(attempt<2)await new Promise(resolve=>setTimeout(resolve,150*(attempt+1)));
+ }
+ if(!broadcasted)$('status').textContent='Saved in database; phones will receive the saved state on the next sync check. Broadcast error: '+(lastBroadcastError||'Unknown realtime error.');
  return true;
 }
 async function liveSync(snapshot=null){if(!live?.id)return;let data=snapshot;if(!data||data.id!==live.id){const result=await db.from('worship_live_sessions').select('*').eq('id',live.id).maybeSingle();if(result.error)return;if(!result.data){if(W.joined){live={...live,is_live:false,session_code:null,controller_user_id:null};W.joined=false;W.joinCode=null;W.follow=false;W.ann=[];W.tmp={};W.annOk=0;document.body.classList.remove('wx-display','wx-joined','member-live-view','member-session-controls');draw()}return}data=result.data}// Ignore delayed database snapshots that arrive after a newer presenter broadcast.
  const incomingRevision=Number(data.presentation_state?.sync_revision)||0,currentRevision=Number(live?.presentation_state?.sync_revision)||0;
- if(incomingRevision&&currentRevision&&incomingRevision<currentRevision)return;
- if((!incomingRevision||!currentRevision)&&data.updated_at&&live.updated_at&&Date.parse(data.updated_at)<Date.parse(live.updated_at))return;
+ if(incomingRevision&&currentRevision){
+  if(incomingRevision<currentRevision)return;
+  if(incomingRevision===currentRevision&&data.updated_at&&live.updated_at&&Date.parse(data.updated_at)<Date.parse(live.updated_at))return;
+ }else if(data.updated_at&&live.updated_at&&Date.parse(data.updated_at)<Date.parse(live.updated_at))return;
  const pv=live;live=data;if(!data.is_live){W.joined=false;W.joinCode=null;W.follow=false;W.ann=[];W.tmp={};W.annOk=0}else if(W.joined&&W.joinCode!==data.session_code){W.joined=false;W.joinCode=null;W.follow=false}if(!ctl())W.annOk=0;try{localStorage.setItem('wx_live_id',live.id)}catch(_){}
  if(data.playlist_id!==pv?.playlist_id)active=lists.find(x=>x.id===data.playlist_id)||active;
  if(data.song_id!==pv?.song_id){const s=data.song_id?songs.find(x=>x.id===data.song_id):null;if(data.song_id&&!s){await load();return}current=s;W.sid=null;W.sec=0;wxStop();window.scrollTo({top:0,behavior:'auto'});}
