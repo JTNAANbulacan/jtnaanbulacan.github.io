@@ -152,8 +152,11 @@ function userObject(row: AuthRow | Account, appMeta?: Record<string, unknown>, u
     created_at: row.created_at, last_sign_in_at: row.last_sign_in_at };
 }
 async function issueSession(env: Env, row: AuthRow, appMeta: Record<string, unknown>, userMeta: Record<string, unknown>) {
+  // Keep the protected Admin@Mart identity consistently marked as Super Admin in fresh JWTs,
+  // even if its imported account metadata contains an older role value.
+  const effectiveMeta = isRoot(row) ? { ...appMeta, role: "super_admin" } : appMeta;
   const issued = Math.floor(Date.now() / 1000);
-  const access = await new SignJWT({ role: "authenticated", app_metadata: appMeta, user_metadata: userMeta })
+  const access = await new SignJWT({ role: "authenticated", app_metadata: effectiveMeta, user_metadata: userMeta })
     .setProtectedHeader({ alg: "HS256" }).setSubject(row.user_id).setIssuedAt(issued).setExpirationTime("15m").sign(secret(env));
   const refresh = crypto.randomUUID() + "." + crypto.randomUUID();
   const refreshHash = await digest(refresh);
@@ -161,7 +164,7 @@ async function issueSession(env: Env, row: AuthRow, appMeta: Record<string, unkn
   await env.DB.prepare("INSERT INTO auth_refresh_sessions (id,user_id,token_hash,expires_at,created_at) VALUES (?,?,?,?,?)")
     .bind(crypto.randomUUID(), row.user_id, refreshHash, new Date(Date.now() + 30 * 86400000).toISOString(), created).run();
   return { access_token: access, refresh_token: refresh, token_type: "bearer", expires_in: 900,
-    expires_at: issued + 900, user: userObject(row, appMeta, userMeta) };
+    expires_at: issued + 900, user: userObject(row, effectiveMeta, userMeta) };
 }
 async function authenticate(req: Request, env: Env) {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
@@ -217,7 +220,7 @@ async function authAction(req: Request, env: Env) {
     ]);
     row.last_sign_in_at = timestamp;
     const session = await issueSession(env, row, appMeta, userMeta);
-    return reply({ session, user: { id: row.user_id, username: row.username, role: row.role, must_change_password: appMeta.must_change_password === true } });
+    return reply({ session, user: { id: row.user_id, username: row.username, role: isRoot(row) ? "super_admin" : row.role, must_change_password: appMeta.must_change_password === true } });
   }
   if (action === "refresh") {
     const refresh = String(body.refresh_token || "");
