@@ -1050,11 +1050,11 @@ function renderPresenterTranspose(){
  const n=Number(live?.transpose)||0;if($('presenterKeyValue'))$('presenterKeyValue').textContent=presenterTransposeLabel(n);
   const allowed=!!ctl()&&canAny('presenter_stage_display','presenter_adjust_chord_key','presenter_reset_chord_key');
  ['presenterKeyDown','presenterKeyUp','presenterKeyReset'].forEach(id=>{if($(id))$(id).disabled=!allowed});
- if($('presenterKeyStatus'))$('presenterKeyStatus').textContent=allowed?'Changes apply to the active live session and connected Worship Hub chord displays.':'Only the live session controller with Presentation Controls can change the shared key.';
+ if($('presenterKeyStatus'))$('presenterKeyStatus').textContent=allowed?'Changes apply to the active live session and connected Worship Hub chord displays.':'Only the live session controller with Chord Key permission can change the shared key.';
  presenterPadSetSongKey();
 }
 async function presenterSetTranspose(delta){
- if(!canAny('presenter_stage_display','presenter_adjust_chord_key','presenter_reset_chord_key'))return setStatus('Your account does not have Chord Key permission.');
+ if(!canAny('presenter_stage_display','presenter_adjust_chord_key'))return setStatus('Your account does not have Chord Key adjustment permission.');
  if(!ctl()||!hasPermission('presenter_presentation_controls'))return setStatus('Only the live session controller can change the shared chord key.');
  const next=Math.max(-11,Math.min(11,(Number(live.transpose)||0)+delta));
  const {error}=await db.from('worship_live_sessions').update({transpose:next,updated_by:user.id,updated_at:new Date().toISOString()}).eq('id',live.id);
