@@ -36,6 +36,27 @@ jobs:
       - name: Install Worker dependencies
         working-directory: cloudflare-migration/worker
         run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Type-check Worker before staging deployment
+        working-directory: cloudflare-migration/worker
+        run: npm run typecheck
+      - name: Syntax-check browser compatibility adapter
+        run: node --check cloudflare-migration/client/supabase-compat.js
+      - name: Validate all migrated app entry points
+        run: node cloudflare-migration/scripts/check-apps.mjs
+      - name: Validate D1 schema before staging deployment
+        run: |
+          python - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          sql = Path("cloudflare-migration/d1-schema.sql").read_text(encoding="utf-8")
+          db = sqlite3.connect(":memory:")
+          db.executescript(sql)
+          required = {"worship_accounts", "worship_songs", "worship_playlists", "worship_playlist_songs", "worship_live_sessions", "realtime_broadcasts", "realtime_presence"}
+          actual = {row[0] for row in db.execute("select name from sqlite_master where type='table'")}
+          missing = required - actual
+          assert not missing, f"Missing D1 tables: {sorted(missing)}"
+          print("Staging D1 schema validation passed.")
+          PY
       - name: Build production app assets
         run: |
           set -euo pipefail
