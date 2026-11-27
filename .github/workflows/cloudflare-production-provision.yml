@@ -1,17 +1,19 @@
 name: Provision JTNAAN Cloudflare production
 
 on:
-  push:
-    branches:
-      - cloudflare-migration-prep
-    paths:
-      - ".github/workflows/cloudflare-production-provision.yml"
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type PROVISION PRODUCTION to continue"
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   provision-production:
+    if: ${{ inputs.confirm == 'PROVISION PRODUCTION' }}
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
