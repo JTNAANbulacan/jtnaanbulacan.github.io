@@ -78,11 +78,15 @@ class Channel {
   }
   async send(message){
     if(message?.type==="broadcast"){
-      this.bc?.postMessage(message.payload);
-      try{await this.client.request("/api/realtime/broadcast",{method:"POST",body:{channel:this.name,payload:message.payload}})}catch{}
-      return {status:"ok"};
+      try{
+        await this.client.request("/api/realtime/broadcast",{method:"POST",body:{channel:this.name,payload:message.payload}});
+        this.bc?.postMessage(message.payload);
+        return {status:"ok"};
+      }catch(error){
+        return {status:"error",error:error?.message||"Realtime broadcast failed."};
+      }
     }
-    return {status:"error"};
+    return {status:"error",error:"Unsupported realtime message type."};
   }
   async track(state){
     this.presence[this.client.userId||"anonymous"]=state;
