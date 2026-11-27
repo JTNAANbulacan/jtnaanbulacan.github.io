@@ -669,7 +669,8 @@ function setStatus(v){$('statusline').textContent=v}
 function liveReady(requiredPermissions=['presenter_presentation_controls']){if(!canAny(...requiredPermissions)){setStatus('Your account does not have the required presentation permission. Ask the Super Admin for access.');return false}if(!ctl()){setStatus('Start a live session to send slides to the projector. You can still prepare the service locally.');return false}return true}
 let presenterStateSaveQueue=Promise.resolve(),presenterStatePersistTimer=0,presenterStatePersistLatest=null;
 function queuePresentationStatePersist(sessionId,payload,revision){
- presenterStatePersistLatest={sessionId,payload,revision};
+ const prior=presenterStatePersistLatest?.sessionId===sessionId?presenterStatePersistLatest.payload:{};
+ presenterStatePersistLatest={sessionId,payload:{...prior,...payload},revision};
  clearTimeout(presenterStatePersistTimer);
  presenterStatePersistTimer=setTimeout(()=>{
   const pending=presenterStatePersistLatest;presenterStatePersistLatest=null;if(!pending)return;
