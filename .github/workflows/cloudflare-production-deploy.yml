@@ -29,7 +29,8 @@ jobs:
           fi
       - uses: actions/checkout@v4
         with:
-          ref: cloudflare-migration-prep
+          # Deploy the exact reviewed main-branch source that dispatched this workflow.
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 22

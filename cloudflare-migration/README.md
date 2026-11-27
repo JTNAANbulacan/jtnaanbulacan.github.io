@@ -53,7 +53,7 @@ Recovered the deployed source for both Edge Functions.
 - `update_permissions`
 - `update_nickname`
 
-The existing Super Admin guard requires the active account to be the protected `admin@mart` identity with role `super_admin`. The exact allow-list of operational permission keys must be preserved.
+The existing Super Admin guard requires the active account to have the protected, normalized `username_key` identity `admin@mart`. This reserved identity is authoritative even if an imported legacy role value is stale; issued sessions normalize its app role to `super_admin`. Ordinary registration and profile changes cannot claim this identity. The exact allow-list of operational permission keys must be preserved.
 
 ## Required Cloudflare architecture
 
