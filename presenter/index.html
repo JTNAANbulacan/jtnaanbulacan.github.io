@@ -1055,7 +1055,7 @@ function renderPresenterTranspose(){
 }
 async function presenterSetTranspose(delta){
  if(!canAny('presenter_stage_display','presenter_adjust_chord_key'))return setStatus('Your account does not have Chord Key adjustment permission.');
- if(!ctl()||!hasPermission('presenter_presentation_controls'))return setStatus('Only the live session controller can change the shared chord key.');
+ if(!ctl())return setStatus('Only the live session controller can change the shared chord key.');
  const next=Math.max(-11,Math.min(11,(Number(live.transpose)||0)+delta));
  const {error}=await db.from('worship_live_sessions').update({transpose:next,updated_by:user.id,updated_at:new Date().toISOString()}).eq('id',live.id);
  if(error){$('presenterKeyStatus').textContent='Could not save key change: '+error.message;return}
