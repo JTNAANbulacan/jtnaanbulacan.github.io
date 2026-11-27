@@ -861,8 +861,7 @@ function wxMark(go){
    clearTimeout(W.sct);W.sct=0;clearTimeout(W.ss);W.ss=0;
    W.partSyncUntil=Date.now()+1600;
    const state={...(live?.presentation_state||{}),section_index:W.sec,slide_index:0,custom_slide:null};
-   wxSend({k:'part',section_index:W.sec,at:Date.now()});
-   wxSave({presentation_state:state});
+   void wxSave({presentation_state:state});
  }
  requestAnimationFrame(()=>{
    wxFitPart(W.sec);
@@ -939,9 +938,23 @@ function wxPost(){applyStageRole();if(!current){$('strip').innerHTML='';wxBpm();
 /* realtime channel: scroll + live drawing; presence count */
 function wxChan(){if(W.bc)db.removeChannel(W.bc);const k=user.id+'.'+Math.random().toString(36).slice(2,6),sid=live?.id||'none';W.bc=db.channel('wx-live-'+sid,{config:{broadcast:{self:false},presence:{key:k}}}).on('broadcast',{event:'m'},({payload})=>wxRecv(payload)).on('presence',{event:'sync'},()=>{$('online').textContent='👥 '+Object.keys(W.bc.presenceState()).length}).subscribe(s=>{if(s==='SUBSCRIBED')W.bc.track({at:Date.now()})});try{navigator.wakeLock?.request('screen')}catch(_){}}
 function wxSend(p){if(W.bc)W.bc.send({type:'broadcast',event:'m',payload:p})}
-async function wxSave(v){if(!ctl()||!live?.is_live||!live?.id)return;const previous=live,updated_at=new Date().toISOString();live={...live,...v,updated_by:user.id,updated_at};wxSend({k:'state',row:live});const {error}=await db.from('worship_live_sessions').update({...v,updated_by:user.id,updated_at}).eq('id',live.id);if(error){live=previous;wxSend({k:'state',row:live});$('status').textContent='Sync error: '+error.message;return}}
+async function wxSave(v){
+ if(!ctl()||!live?.is_live||!live?.id)return false;
+ const sessionId=live.id,updated_at=new Date().toISOString(),payload={...v};
+ if(payload.presentation_state&&typeof payload.presentation_state==='object'&&!Array.isArray(payload.presentation_state)){
+  const previousRevision=Number(live?.presentation_state?.sync_revision)||0;
+  payload.presentation_state={...payload.presentation_state,sync_revision:Math.max(previousRevision,Number(payload.presentation_state.sync_revision)||0)+1};
+ }
+ const {data,error}=await db.from('worship_live_sessions').update({...payload,updated_by:user.id,updated_at}).eq('id',sessionId).select('*').single();
+ if(error||!data){$('status').textContent='Sync save failed — database did not confirm the update: '+(error?.message||'No updated session row was returned.');return false}
+ live=data;
+ wxSend({k:'state',row:data});
+ return true;
+}
 async function liveSync(snapshot=null){if(!live?.id)return;let data=snapshot;if(!data||data.id!==live.id){const result=await db.from('worship_live_sessions').select('*').eq('id',live.id).maybeSingle();if(result.error)return;if(!result.data){if(W.joined){live={...live,is_live:false,session_code:null,controller_user_id:null};W.joined=false;W.joinCode=null;W.follow=false;W.ann=[];W.tmp={};W.annOk=0;document.body.classList.remove('wx-display','wx-joined','member-live-view','member-session-controls');draw()}return}data=result.data}// Ignore delayed database snapshots that arrive after a newer presenter broadcast.
- if(data.updated_at&&live.updated_at&&Date.parse(data.updated_at)<Date.parse(live.updated_at))return;
+ const incomingRevision=Number(data.presentation_state?.sync_revision)||0,currentRevision=Number(live?.presentation_state?.sync_revision)||0;
+ if(incomingRevision&&currentRevision&&incomingRevision<currentRevision)return;
+ if((!incomingRevision||!currentRevision)&&data.updated_at&&live.updated_at&&Date.parse(data.updated_at)<Date.parse(live.updated_at))return;
  const pv=live;live=data;if(!data.is_live){W.joined=false;W.joinCode=null;W.follow=false;W.ann=[];W.tmp={};W.annOk=0}else if(W.joined&&W.joinCode!==data.session_code){W.joined=false;W.joinCode=null;W.follow=false}if(!ctl())W.annOk=0;try{localStorage.setItem('wx_live_id',live.id)}catch(_){}
  if(data.playlist_id!==pv?.playlist_id)active=lists.find(x=>x.id===data.playlist_id)||active;
  if(data.song_id!==pv?.song_id){const s=data.song_id?songs.find(x=>x.id===data.song_id):null;if(data.song_id&&!s){await load();return}current=s;W.sid=null;W.sec=0;wxStop();window.scrollTo({top:0,behavior:'auto'});}
@@ -1194,7 +1207,12 @@ $('presBlank').onclick=async()=>{if(!ctl()||!live?.is_live)return alert('Start a
 $('presUnblank').onclick=async()=>{if(!ctl()||!live?.is_live)return;const s={...wxPresentationState(),blank:false};await wxSavePresentationState(s,'Could not unblank display')};
 $('presBrightness').oninput=e=>{presBrightness=+e.target.value;if(ctl()&&live?.is_live){const base=wxPresentationState(),key=(current?.id||'')+':'+W.sec,section_backdrops={...(base.section_backdrops||{})};if(section_backdrops[key])section_backdrops[key]={...section_backdrops[key],brightness:presBrightness};const s={...base,section_backdrops,brightness:presBrightness};live.presentation_state=s;wxSave({presentation_state:s})}wxApplyBackdrop()};
 const wxGradientPresets={ocean:'linear-gradient(135deg,#031a3d 0%,#087e8b 48%,#020617 100%)',galaxy:'radial-gradient(circle at 70% 25%,#7c3aed 0%,#312e81 28%,#09051e 72%)',warm:'radial-gradient(circle at 50% 10%,#b45309 0%,#713f12 32%,#160b25 100%)',prayer:'linear-gradient(145deg,#101827 0%,#312e81 55%,#0b1020 100%)',dawn:'linear-gradient(145deg,#f97316 0%,#9d174d 42%,#312e81 100%)'};
-async function wxSavePresentationState(state,message){if(!ctl()||!live?.is_live)return alert('Start or control a live session first.');const previous=live,updated_at=new Date().toISOString();live={...live,presentation_state:state,updated_by:user.id,updated_at};wxSend({k:'state',row:live});wxApplyBackdrop();if(WX_MONITOR)wxMonitorRender();const {error}=await db.from('worship_live_sessions').update({presentation_state:state,updated_by:user.id,updated_at}).eq('id',live.id);if(error){live=previous;wxSend({k:'state',row:live});wxApplyBackdrop();return alert(message+': '+error.message)}}
+async function wxSavePresentationState(state,message){
+ if(!ctl()||!live?.is_live)return alert('Start or control a live session first.');
+ const ok=await wxSave({presentation_state:state});
+ if(!ok)return alert(message+': '+($('status').textContent||'Database save failed.'));
+ wxApplyBackdrop();if(WX_MONITOR)wxMonitorRender();
+}
 $('presApplyPreset').onclick=()=>{if(!hasPermission('hub_background_layout'))return alert('Your account does not have Background & Layout permission.');const preset=$('presBackdropPreset').value,base=wxPresentationState(),section_backdrops={...(base.section_backdrops||{})};if(current)delete section_backdrops[current.id+':'+W.sec];const state={...base,section_backdrops,backdrop:{type:'gradient',css:wxGradientPresets[preset]},blank:false,custom_slide:null};wxSavePresentationState(state,'Could not apply preset')};
 $('presSaveSection').onclick=()=>{if(!hasPermission('hub_background_layout'))return alert('Your account does not have Background & Layout permission.');if(!current)return alert('Select a song first.');const st=wxPresentationState(),key=current.id+':'+W.sec,section_backdrops={...(st.section_backdrops||{}),[key]:{backdrop:st.backdrop||null,brightness:st.brightness??presBrightness,dim:st.dim??presDim}},state={...st,section_backdrops};wxSavePresentationState(state,'Could not save section backdrop')};
 $('presShowText').onclick=()=>{const title=$('presSlideTitle').value.trim(),body=$('presSlideBody').value.trim(),type=$('presSlideType').value;if(!title||!body)return alert('Enter a title and text for this slide.');const state={...wxPresentationState(),blank:false,slide_index:0,custom_slide:{type,title,body}};wxSavePresentationState(state,'Could not show slide')};
