@@ -662,7 +662,7 @@ async function chooseLyricEffect(effect){
  if(!canAny('presenter_background_layout','presenter_stage_display','presenter_adjust_lyrics_size'))return setStatus('Your account does not have permission to change lyric effects.');
  const patch={lyric_effect:effect};
  if(ctl()){
-  const ok=await saveState(patch);
+  const ok=await saveState(patch,{},['presenter_background_layout','presenter_stage_display','presenter_adjust_lyrics_size']);
   if(ok){renderLyricEffectGallery();setStatus('Lyrics effect synced to connected displays: '+(effect==='none'?'No effect':effect))}
   return;
  }
