@@ -150,6 +150,7 @@ class Client {
     this.anonKey=anonKey||"";
     this.realtimeCache=new Map();
     this.listeners=new Set();
+    this.refreshPromise=null;
     this.session=parse(localStorage.getItem(SESSION_KEY),null);
     this.userId=this.session?.user?.id||null;
     this.auth={
@@ -167,6 +168,21 @@ class Client {
   setLocalSession(session,event){this.session=session||null;this.persist();for(const cb of this.listeners){try{cb(event,this.session)}catch{}}}
   clearSession(event){this.session=null;this.persist();for(const cb of this.listeners){try{cb(event,null)}catch{}}}
   async request(path,{method="GET",body,query}={}){
+    // Refresh expiring access tokens before protected API calls. The refresh endpoint
+    // itself is excluded so refreshSession cannot recursively refresh its own request.
+    if(path!=="/api/auth"&&this.session?.refresh_token&&this.session?.access_token){
+      let expiresAt=Number(this.session.expires_at||0);
+      if(!expiresAt){try{expiresAt=Number(decodeJwt(this.session.access_token).exp||0)}catch{expiresAt=0}}
+      if(expiresAt&&expiresAt<=Math.floor(Date.now()/1000)+60){
+        if(!this.refreshPromise){
+          this.refreshPromise=this.auth.refreshSession().then(({data,error})=>{
+            if(error||!data?.session)throw new Error(error?.message||"Your session could not be refreshed. Please sign in again.");
+            return data.session;
+          }).finally(()=>{this.refreshPromise=null});
+        }
+        await this.refreshPromise;
+      }
+    }
     const url=new URL(this.baseUrl+path);
     if(query)for(const [k,v] of Object.entries(query))url.searchParams.set(k,String(v));
     const headers={"Content-Type":"application/json","apikey":this.anonKey};
