@@ -657,7 +657,21 @@ async function saveBackdrop(bg){
 const lyricEffectOptions=['none','emboss','gold','neon','heaven','spotlight','3d','violet','soft'];
 function applyLyricEffect(el){if(!el)return;el.classList.remove(...lyricEffectOptions.slice(1).map(x=>'lyric-effect-'+x));const effect=state().lyric_effect||'none';if(lyricEffectOptions.includes(effect)&&effect!=='none')el.classList.add('lyric-effect-'+effect)}
 function renderLyricEffectGallery(){const host=$('lyricEffectGallery');if(!host)return;const active=state().lyric_effect||'none';host.querySelectorAll('[data-effect]').forEach(tile=>{tile.setAttribute('aria-pressed',String(tile.dataset.effect===active))})}
-async function chooseLyricEffect(effect){if(!lyricEffectOptions.includes(effect))return;const ok=await saveState({lyric_effect:effect});if(ok){renderLyricEffectGallery();setStatus('Lyrics effect: '+(effect==='none'?'No effect':effect))}}
+async function chooseLyricEffect(effect){
+ if(!lyricEffectOptions.includes(effect))return;
+ if(!canAny('presenter_background_layout','presenter_stage_display','presenter_adjust_lyrics_size'))return setStatus('Your account does not have permission to change lyric effects.');
+ const patch={lyric_effect:effect};
+ if(ctl()){
+  const ok=await saveState(patch);
+  if(ok){renderLyricEffectGallery();setStatus('Lyrics effect synced to connected displays: '+(effect==='none'?'No effect':effect))}
+  return;
+ }
+ localPresentationDraft={...localPresentationDraft,...patch};
+ try{localStorage.setItem(LOCAL_PRESENTATION_DRAFT_KEY,JSON.stringify(localPresentationDraft))}
+ catch(e){setStatus('Could not save lyrics effect on this device: '+e.message);return}
+ render();
+ setStatus('Lyrics effect saved to this device. Start a live session to send it to the projector.');
+}
 
 const SONG_BACKDROP_STORAGE_KEY='jtnaan_song_backdrops_v1';
 function songBackdropMap(){try{const v=JSON.parse(localStorage.getItem(SONG_BACKDROP_STORAGE_KEY)||'{}');return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch(_){return {}}}
