@@ -163,8 +163,10 @@ class Client {
       getSession:async()=>{this.syncStoredSession();return {data:{session:this.session},error:null}},
       setSession:async(s)=>{try{if(!s?.access_token||!s?.refresh_token)throw new Error("A valid access and refresh token are required.");const claims=decodeJwt(s.access_token);const user={id:claims.sub,app_metadata:claims.app_metadata||{},user_metadata:claims.user_metadata||{},aud:"authenticated",role:"authenticated"};this.setLocalSession({access_token:s.access_token,refresh_token:s.refresh_token,token_type:"bearer",expires_in:900,expires_at:claims.exp||Math.floor(Date.now()/1000)+900,user},"SIGNED_IN");return {data:{session:this.session,user:this.session?.user},error:null}}catch(e){return {data:{session:null},error:{message:e.message}}}},
       refreshSession:async()=>{
+        const originalRefreshToken=this.session?.refresh_token;
         const refresh=async()=>{
           this.syncStoredSession();
+          if(this.session?.refresh_token&&this.session.refresh_token!==originalRefreshToken)return {data:{session:this.session},error:null};
           const starting=this.session;
           if(!starting?.refresh_token)return {data:{session:null},error:{message:"No refresh token"}};
           try{
