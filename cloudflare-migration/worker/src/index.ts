@@ -138,8 +138,10 @@ const secret = (env: Env) => {
 };
 const internalEmail = async (key: string) => "u-" + await digest(key) + "@worship.invalid";
 const randomPassword = () => {
-  const bytes = crypto.getRandomValues(new Uint8Array(18));
-  return "JT-" + [...bytes].map(b => b.toString(16).padStart(2, "0")).join("");
+  // 32-character alphabet; masking to 5 bits keeps each character uniformly random.
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return [...bytes].map(b => alphabet[b & 31]).join("");
 };
 async function loadAuthRow(env: Env, usernameKey: string): Promise<AuthRow | null> {
   return await env.DB.prepare(`SELECT a.user_id,a.username,a.username_key,a.role,a.status,a.sections,a.nickname,a.created_at,a.last_sign_in_at,
