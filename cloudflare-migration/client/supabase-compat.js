@@ -153,10 +153,46 @@ class Client {
     this.refreshPromise=null;
     this.session=parse(localStorage.getItem(SESSION_KEY),null);
     this.userId=this.session?.user?.id||null;
+    if(typeof window!=="undefined")window.addEventListener("storage",event=>{
+      if(event.key!==SESSION_KEY)return;
+      const next=parse(event.newValue,null);
+      if(next)this.setLocalSession(next,"TOKEN_REFRESHED");
+      else this.clearSession("SIGNED_OUT");
+    });
     this.auth={
-      getSession:async()=>({data:{session:this.session},error:null}),
+      getSession:async()=>{this.syncStoredSession();return {data:{session:this.session},error:null}},
       setSession:async(s)=>{try{if(!s?.access_token||!s?.refresh_token)throw new Error("A valid access and refresh token are required.");const claims=decodeJwt(s.access_token);const user={id:claims.sub,app_metadata:claims.app_metadata||{},user_metadata:claims.user_metadata||{},aud:"authenticated",role:"authenticated"};this.setLocalSession({access_token:s.access_token,refresh_token:s.refresh_token,token_type:"bearer",expires_in:900,expires_at:claims.exp||Math.floor(Date.now()/1000)+900,user},"SIGNED_IN");return {data:{session:this.session,user:this.session?.user},error:null}}catch(e){return {data:{session:null},error:{message:e.message}}}},
-      refreshSession:async()=>{try{if(!this.session?.refresh_token)return {data:{session:null},error:{message:"No refresh token"}};const r=await this.request("/api/auth",{method:"POST",body:{action:"refresh",refresh_token:this.session.refresh_token}});this.setLocalSession(r.session,"TOKEN_REFRESHED");return {data:{session:this.session},error:null}}catch(e){this.clearSession("SIGNED_OUT");return {data:{session:null},error:{message:e.message}}}},
+      refreshSession:async()=>{
+        const refresh=async()=>{
+          this.syncStoredSession();
+          const starting=this.session;
+          if(!starting?.refresh_token)return {data:{session:null},error:{message:"No refresh token"}};
+          try{
+            const r=await this.request("/api/auth",{method:"POST",body:{action:"refresh",refresh_token:starting.refresh_token}});
+            const latest=this.readStoredSession();
+            if(!latest||latest.refresh_token!==starting.refresh_token){
+              if(latest)this.setLocalSession(latest,"TOKEN_REFRESHED");
+              return latest?{data:{session:latest},error:null}:{data:{session:null},error:{message:"Session changed while refreshing."}};
+            }
+            this.setLocalSession(r.session,"TOKEN_REFRESHED");
+            return {data:{session:this.session},error:null};
+          }catch(e){
+            const latest=this.readStoredSession();
+            if(latest&&latest.refresh_token!==starting.refresh_token){
+              this.setLocalSession(latest,"TOKEN_REFRESHED");
+              return {data:{session:latest},error:null};
+            }
+            // A temporary network/server failure must never erase a valid saved login.
+            // Only a definitive unauthorized response may clear the unchanged token.
+            if(e?.status===401&&latest?.refresh_token===starting.refresh_token)this.clearSession("SIGNED_OUT");
+            return {data:{session:this.session},error:{message:e?.message||"Session refresh failed.",status:e?.status||0}};
+          }
+        };
+        if(typeof navigator!=="undefined"&&navigator.locks?.request){
+          try{return await navigator.locks.request("jtnaan-auth-session-refresh",refresh)}catch(e){return refresh()}
+        }
+        return refresh();
+      },
       signOut:async()=>{try{if(this.session?.refresh_token)await this.request("/api/auth",{method:"POST",body:{action:"logout",refresh_token:this.session.refresh_token}})}catch{}this.clearSession("SIGNED_OUT");return {error:null}},
       updateUser:async(attributes)=>{try{const body={action:"profile",userMetadata:attributes?.data||{}};if(attributes?.password)body.newPassword=attributes.password;const r=await this.request("/api/auth",{method:"POST",body});if(this.session?.user){this.session.user.user_metadata={...this.session.user.user_metadata,...(attributes?.data||{})};this.persist();}return {data:{user:this.session?.user},error:null}}catch(e){return {data:{user:null},error:{message:e.message}}}},
       onAuthStateChange:(callback)=>{this.listeners.add(callback);return {data:{subscription:{unsubscribe:()=>this.listeners.delete(callback)}}}}
@@ -164,10 +200,13 @@ class Client {
     this.functions={invoke:async(name,options={})=>{try{const path=name==="worship-auth"?"/api/auth":name==="worship-access"?"/api/access":"/api/"+name;const data=await this.request(path,{method:"POST",body:options.body||{}});return {data,error:null}}catch(e){return {data:null,error:{message:e.message}}}}};
     this.storage={from:(bucket)=>this.storageBucket(bucket)};
   }
+  readStoredSession(){return parse(localStorage.getItem(SESSION_KEY),null);}
+  syncStoredSession(){const stored=this.readStoredSession();if(stored&&stored.refresh_token!==this.session?.refresh_token){this.session=stored;this.userId=stored?.user?.id||null;}else if(!stored&&this.session){this.session=null;this.userId=null;}return this.session;}
   persist(){localStorage.setItem(SESSION_KEY,json(this.session));this.userId=this.session?.user?.id||null;}
   setLocalSession(session,event){this.session=session||null;this.persist();for(const cb of this.listeners){try{cb(event,this.session)}catch{}}}
   clearSession(event){this.session=null;this.persist();for(const cb of this.listeners){try{cb(event,null)}catch{}}}
   async request(path,{method="GET",body,query}={}){
+    if(path!=="/api/auth")this.syncStoredSession();
     // Refresh expiring access tokens before protected API calls. The refresh endpoint
     // itself is excluded so refreshSession cannot recursively refresh its own request.
     if(path!=="/api/auth"&&this.session?.refresh_token&&this.session?.access_token){
@@ -189,7 +228,7 @@ class Client {
     if(this.session?.access_token)headers.Authorization="Bearer "+this.session.access_token;
     const response=await fetch(url,{method,headers,body:body===undefined?undefined:json(body)});
     const data=await response.json().catch(()=>({}));
-    if(!response.ok||data?.error)throw new Error(data?.error?.message||data?.error||("Request failed ("+response.status+")"));
+    if(!response.ok||data?.error){const error=new Error(data?.error?.message||data?.error||("Request failed ("+response.status+")"));error.status=response.status;throw error;}
     return data;
   }
   from(table){return new Query(this,table);}
