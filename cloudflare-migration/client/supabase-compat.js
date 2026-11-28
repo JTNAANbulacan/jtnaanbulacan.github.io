@@ -194,7 +194,18 @@ class Client {
         }
         return refresh();
       },
-      signOut:async()=>{try{if(this.session?.refresh_token)await this.request("/api/auth",{method:"POST",body:{action:"logout",refresh_token:this.session.refresh_token}})}catch{}this.clearSession("SIGNED_OUT");return {error:null}},
+      signOut:async()=>{
+        const logout=async()=>{
+          this.syncStoredSession();
+          try{if(this.session?.refresh_token)await this.request("/api/auth",{method:"POST",body:{action:"logout",refresh_token:this.session.refresh_token}})}catch{}
+          this.clearSession("SIGNED_OUT");
+          return {error:null};
+        };
+        if(typeof navigator!=="undefined"&&navigator.locks?.request){
+          try{return await navigator.locks.request("jtnaan-auth-session-refresh",logout)}catch(e){return logout()}
+        }
+        return logout();
+      },
       updateUser:async(attributes)=>{try{const body={action:"profile",userMetadata:attributes?.data||{}};if(attributes?.password)body.newPassword=attributes.password;const r=await this.request("/api/auth",{method:"POST",body});if(this.session?.user){this.session.user.user_metadata={...this.session.user.user_metadata,...(attributes?.data||{})};this.persist();}return {data:{user:this.session?.user},error:null}}catch(e){return {data:{user:null},error:{message:e.message}}}},
       onAuthStateChange:(callback)=>{this.listeners.add(callback);return {data:{subscription:{unsubscribe:()=>this.listeners.delete(callback)}}}}
     };
