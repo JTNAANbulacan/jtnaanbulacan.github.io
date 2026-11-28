@@ -184,7 +184,8 @@ class Client {
             }
             // A temporary network/server failure must never erase a valid saved login.
             // Only a definitive unauthorized response may clear the unchanged token.
-            if(e?.status===401&&latest?.refresh_token===starting.refresh_token)this.clearSession("SIGNED_OUT");
+            const accessExpiry=Number(starting.expires_at||decodeJwt(starting.access_token||"").exp||0);
+            if(e?.status===401&&latest?.refresh_token===starting.refresh_token&&accessExpiry<=Math.floor(Date.now()/1000))this.clearSession("SIGNED_OUT");
             return {data:{session:this.session},error:{message:e?.message||"Session refresh failed.",status:e?.status||0}};
           }
         };
