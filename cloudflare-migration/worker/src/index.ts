@@ -422,8 +422,12 @@ function parseRow(table:string,row:Record<string,unknown>){
 }
 async function canAccessService(env:Env,userId:string,root:boolean,perms:Set<string>,playlistId:string){
   if(root)return true;
-  const access=await env.DB.prepare("WITH RECURSIVE reachable(user_id) AS (SELECT created_by FROM worship_playlists WHERE id=? UNION SELECT s.shared_with_user_id FROM worship_playlist_shares s JOIN reachable r ON s.shared_by_user_id=r.user_id WHERE s.playlist_id=?) SELECT 1 AS ok FROM reachable WHERE user_id=? LIMIT 1").bind(playlistId,playlistId,userId).first();
-  if(access)return true;
+  const own=await env.DB.prepare("SELECT created_by FROM worship_playlists WHERE id=?").bind(playlistId).first<{created_by:string}>();
+  if(own?.created_by===userId&&hasAny(perms,["presenter_service_order","hub_live_session","hub_lyrics_display","hub_chords_view"]))return true;
+  if(canReadSharedServices(perms)){
+    const access=await env.DB.prepare("WITH RECURSIVE reachable(user_id) AS (SELECT created_by FROM worship_playlists WHERE id=? UNION SELECT s.shared_with_user_id FROM worship_playlist_shares s JOIN reachable r ON s.shared_by_user_id=r.user_id WHERE s.playlist_id=?) SELECT 1 AS ok FROM reachable WHERE user_id=? LIMIT 1").bind(playlistId,playlistId,userId).first();
+    if(access)return true;
+  }
   const live=await env.DB.prepare("SELECT 1 AS ok FROM worship_live_sessions WHERE playlist_id=? AND is_live=1 LIMIT 1").bind(playlistId).first();
   return !!live;
 }
@@ -707,14 +711,15 @@ async function dataAction(req:Request,env:Env){
           filterSql.push("(title='__app_logo__' OR id IN (SELECT song_id FROM worship_playlist_songs WHERE playlist_id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1)) OR id IN (SELECT song_id FROM worship_live_sessions WHERE is_live=1 AND song_id IS NOT NULL))");
         }
       }
-      const shareCte="WITH RECURSIVE grants(playlist_id,user_id) AS (SELECT p.id,s.shared_with_user_id FROM worship_playlists p JOIN worship_playlist_shares s ON s.playlist_id=p.id AND s.shared_by_user_id=p.created_by UNION ALL SELECT s.playlist_id,s.shared_with_user_id FROM worship_playlist_shares s JOIN grants g ON s.playlist_id=g.playlist_id AND s.shared_by_user_id=g.user_id)";
+      const shareCte="WITH RECURSIVE grants(playlist_id,user_id) AS (SELECT p.id,s.shared_with_user_id FROM worship_playlists p JOIN worship_playlist_shares s ON s.playlist_id=p.id AND s.shared_by_user_id=p.created_by UNION SELECT s.playlist_id,s.shared_with_user_id FROM worship_playlist_shares s JOIN grants g ON s.playlist_id=g.playlist_id AND s.shared_by_user_id=g.user_id)";
+      const shareFilter=canReadSharedServices(perms);
       if(table==="worship_playlists"){
-        filterSql.push("(created_by=? OR id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1) OR id IN ("+shareCte+" SELECT playlist_id FROM grants WHERE user_id=?))");
-        values.push(auth.row.user_id,auth.row.user_id);
+        filterSql.push("(created_by=? OR id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1)"+(shareFilter?" OR id IN ("+shareCte+" SELECT playlist_id FROM grants WHERE user_id=?)":"")+")");
+        values.push(auth.row.user_id);if(shareFilter)values.push(auth.row.user_id);
       }
       if(table==="worship_playlist_songs"){
-        filterSql.push("(playlist_id IN (SELECT id FROM worship_playlists WHERE created_by=?) OR playlist_id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1) OR playlist_id IN ("+shareCte+" SELECT playlist_id FROM grants WHERE user_id=?))");
-        values.push(auth.row.user_id,auth.row.user_id);
+        filterSql.push("(playlist_id IN (SELECT id FROM worship_playlists WHERE created_by=?) OR playlist_id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1)"+(shareFilter?" OR playlist_id IN ("+shareCte+" SELECT playlist_id FROM grants WHERE user_id=?)":"")+")");
+        values.push(auth.row.user_id);if(shareFilter)values.push(auth.row.user_id);
       }
       if(table==="worship_playlist_shares"){
         filterSql.push("(shared_by_user_id=? OR shared_with_user_id=? OR playlist_id IN (SELECT id FROM worship_playlists WHERE created_by=?))");
