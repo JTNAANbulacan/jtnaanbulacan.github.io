@@ -473,8 +473,9 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
     }
     if(op==="insert")return root||((payload as any)?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_add_service_date","hub_setlist"]));
     const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
-    if(op==="update")return root||!!id&&hasAny(perms,["presenter_service_order","presenter_edit_service_date","hub_setlist"]);
-    if(op==="delete")return root||!!id&&hasAny(perms,["presenter_service_order","presenter_delete_service_date","hub_setlist"]);
+    const accessible=!!id&&await canAccessService(env,row.user_id,root,perms,String(id));
+    if(op==="update")return root||accessible&&hasAny(perms,["presenter_service_order","presenter_edit_service_date","hub_setlist"]);
+    if(op==="delete")return root||accessible&&hasAny(perms,["presenter_service_order","presenter_delete_service_date","hub_setlist"]);
   }
   if(table==="worship_playlist_songs"){
     const playlistId=String((payload as any)?.playlist_id||filters.find(x=>x.column==="playlist_id"&&x.op==="eq")?.value||"");
@@ -482,9 +483,10 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
     const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
     const actualPlaylist=playlistId||(id?(await env.DB.prepare("SELECT playlist_id FROM worship_playlist_songs WHERE id=?").bind(String(id)).first<{playlist_id:string}>())?.playlist_id:"");
     if(!actualPlaylist)return false;
-    if(op==="insert")return root||hasAny(perms,["presenter_service_order","presenter_add_service_songs","hub_setlist"]);
-    if(op==="update")return root||hasAny(perms,["presenter_service_order","presenter_arrange_service_songs","hub_setlist"]);
-    if(op==="delete")return root||hasAny(perms,["presenter_service_order","presenter_remove_service_songs","hub_setlist"]);
+    const accessible=await canAccessService(env,row.user_id,root,perms,actualPlaylist);
+    if(op==="insert")return root||accessible&&hasAny(perms,["presenter_service_order","presenter_add_service_songs","hub_setlist"]);
+    if(op==="update")return root||accessible&&hasAny(perms,["presenter_service_order","presenter_arrange_service_songs","hub_setlist"]);
+    if(op==="delete")return root||accessible&&hasAny(perms,["presenter_service_order","presenter_remove_service_songs","hub_setlist"]);
   }
   if(table==="worship_live_sessions"||table==="worship_live_state"){
     if(op==="select")return true; // any active account may follow a live session; dataAction hides ended sessions (history) from non-admins
