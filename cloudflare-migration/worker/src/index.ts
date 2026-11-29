@@ -522,7 +522,7 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
       if(root)return true;
       const ids=filters.filter(x=>x.column==="id"&&x.op==="eq").map(x=>String(x.value));
       if(ids.length)return canAccessService(env,row.user_id,false,perms,ids[0]);
-      return canReadServiceOrder(perms);
+      return canReadServiceOrder(perms)||await hasSharedServiceAccess(env,row.user_id);
     }
     if(op==="insert")return root||((payload as any)?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_add_service_date","hub_setlist"]));
     const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
