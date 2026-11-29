@@ -454,8 +454,9 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
       return true; // dataAction limits users without shared access to their own and live Service Dates
     }
     if(op==="insert")return root||((payload as any)?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_add_service_date","hub_setlist"]));
-    if(op==="update")return root||hasAny(perms,["presenter_service_order","presenter_edit_service_date","hub_setlist"]);
-    if(op==="delete")return root||hasAny(perms,["presenter_service_order","presenter_delete_service_date","hub_setlist"]);
+    const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
+    if(op==="update")return root||!!id&&hasAny(perms,["presenter_service_order","presenter_edit_service_date","hub_setlist"]);
+    if(op==="delete")return root||!!id&&hasAny(perms,["presenter_service_order","presenter_delete_service_date","hub_setlist"]);
   }
   if(table==="worship_playlist_songs"){
     const playlistId=String((payload as any)?.playlist_id||filters.find(x=>x.column==="playlist_id"&&x.op==="eq")?.value||"");
