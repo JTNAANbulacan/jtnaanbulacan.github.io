@@ -263,6 +263,43 @@ async function authAction(req: Request, env: Env) {
     ]);
     return reply({ ok: true, username: target.username, temporaryPassword, auditLogged: true, message: "Temporary password created. Give it to the member privately." });
   }
+  if (action === "redeem_temporary_password") {
+    const recoveryUsername = String(body.username || "").trim();
+    const recoveryKey = norm(recoveryUsername);
+    const temporaryPassword = String(body.temporaryPassword || "");
+    const next = String(body.newPassword || "");
+    const confirmation = String(body.confirmPassword || "");
+    if (!validUsername(recoveryUsername) || !/^[A-Za-z0-9]{8}$/.test(temporaryPassword))
+      return reply({ error: "The username or temporary password is invalid, or the temporary password has expired." }, 401);
+    if (next.length < 8 || next.length > 128) return reply({ error: "Your new password must be 8–128 characters." }, 400);
+    if (next !== confirmation) return reply({ error: "New password and confirmation do not match." }, 400);
+    const recoveryRow = await loadAuthRow(env, recoveryKey);
+    if (!recoveryRow || recoveryRow.status !== "active") return reply({ error: "The username or temporary password is invalid, or the temporary password has expired." }, 401);
+    const attemptIp = req.headers.get("CF-Connecting-IP") || "unknown";
+    const attemptKey = await digest(recoveryKey + "|" + attemptIp);
+    const attempt = await env.DB.prepare("SELECT attempts,window_started_at,locked_until FROM worship_password_recovery_attempts WHERE attempt_key=?").bind(attemptKey).first<{attempts:number;window_started_at:string;locked_until:string|null}>();
+    const timestamp = Date.now();
+    if (attempt?.locked_until && Date.parse(attempt.locked_until) > timestamp)
+      return reply({ error: "Too many unsuccessful attempts. Please wait 15 minutes before trying again." }, 429);
+    if (!recoveryRow.encrypted_password || !(await bcrypt.compare(temporaryPassword, recoveryRow.encrypted_password))) {
+      const inWindow = !!attempt && timestamp - Date.parse(attempt.window_started_at) < 15 * 60 * 1000;
+      const attempts = inWindow ? Number(attempt?.attempts || 0) + 1 : 1;
+      const lockedUntil = attempts >= 5 ? new Date(timestamp + 15 * 60 * 1000).toISOString() : null;
+      await env.DB.prepare("INSERT INTO worship_password_recovery_attempts (attempt_key,attempts,window_started_at,locked_until,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(attempt_key) DO UPDATE SET attempts=excluded.attempts,window_started_at=excluded.window_started_at,locked_until=excluded.locked_until,updated_at=excluded.updated_at")
+        .bind(attemptKey, attempts, inWindow ? attempt!.window_started_at : now(), lockedUntil, now()).run();
+      return reply({ error: lockedUntil ? "Too many unsuccessful attempts. Please wait 15 minutes before trying again." : "The username or temporary password is invalid, or the temporary password has expired." }, lockedUntil ? 429 : 401);
+    }
+    const appMeta = parse<Record<string, unknown>>(recoveryRow.raw_app_meta_data, {});
+    if (appMeta.must_change_password !== true)
+      return reply({ error: "No active temporary password was found for this account. Ask Admin@Mart for a new reset." }, 409);
+    appMeta.must_change_password = false;
+    await env.DB.batch([
+      env.DB.prepare("UPDATE auth_users SET encrypted_password=?,raw_app_meta_data=?,updated_at=? WHERE id=?").bind(await bcrypt.hash(next, 10), JSON.stringify(appMeta), now(), recoveryRow.user_id),
+      env.DB.prepare("UPDATE auth_refresh_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL").bind(now(), recoveryRow.user_id),
+      env.DB.prepare("DELETE FROM worship_password_recovery_attempts WHERE attempt_key=?").bind(attemptKey)
+    ]);
+    return reply({ ok: true, message: "Password changed successfully. Sign in with your new password." });
+  }
   if (action === "change_temporary_password") {
     const caller = await authenticate(req, env);
     if (caller.appMeta.must_change_password !== true) return reply({ error: "No temporary password change is required." }, 409);
