@@ -131,6 +131,15 @@ CREATE TABLE IF NOT EXISTS worship_playlist_shares (
   UNIQUE (playlist_id, shared_with_user_id)
 );
 
+CREATE TABLE IF NOT EXISTS worship_playlist_presentation (
+  playlist_id TEXT PRIMARY KEY,
+  song_backdrops TEXT NOT NULL DEFAULT '{}',
+  default_backdrop TEXT,
+  font_family TEXT NOT NULL DEFAULT 'system',
+  updated_by TEXT,
+  updated_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS worship_playlist_shares_playlist_idx
   ON worship_playlist_shares (playlist_id, shared_by_user_id, shared_with_user_id);
 
