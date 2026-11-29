@@ -3,11 +3,13 @@ name: Deploy JTNAAN Cloudflare staging Worker
 on:
   push:
     branches:
-      - cloudflare-migration-prep
+      - main
     paths:
       - "cloudflare-migration/worker/src/**"
       - "cloudflare-migration/worker/package.json"
       - "cloudflare-migration/client/**"
+      - "cloudflare-migration/d1-schema.sql"
+      - "cloudflare-migration/migrations/**"
       - "worship-team-hub/**"
       - "presenter/**"
       - ".github/workflows/cloudflare-staging-deploy.yml"
@@ -24,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: cloudflare-migration-prep
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -93,6 +95,11 @@ jobs:
           [vars]
           ALLOWED_ORIGIN = "https://jtnaanbulacan.github.io"
           EOF
+      - name: Apply password recovery migration to the app's configured D1 database
+        working-directory: cloudflare-migration/worker
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4.168.0 d1 execute jtnaan-worship-staging --remote --file ../migrations/0003_password_recovery_attempts.sql --config wrangler.staging.toml
       - name: Deploy updated staging Worker
         id: deploy
         working-directory: cloudflare-migration/worker
