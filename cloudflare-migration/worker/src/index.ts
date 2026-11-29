@@ -550,7 +550,6 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
       if(!id)return false;
       const grant=await env.DB.prepare("SELECT playlist_id,shared_by_user_id FROM worship_playlist_shares WHERE id=?").bind(String(id)).first<{playlist_id:string;shared_by_user_id:string}>();
       if(!grant)return false;
-      const owner=await env.DB.prepare("SELECT created_by FROM worship_playlists WHERE id=?").bind(grant.playlist_id).first<{created_by:string}>();
       return root||grant.shared_by_user_id===row.user_id;
     }
   }
