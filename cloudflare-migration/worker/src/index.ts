@@ -345,14 +345,18 @@ async function authAction(req: Request, env: Env) {
   }
   if (action === "list_service_share_accounts") {
     const caller = await authenticate(req, env);
-    const callerPermissions = permissionsOf(caller.appMeta);
-    if (!hasAny(callerPermissions,["presenter_service_order","presenter_add_service_date","presenter_edit_service_date"]))
-      return reply({ error: "Service Order permission is required to view share recipients." }, 403);
-    const candidates = await env.DB.prepare("SELECT a.user_id,a.username,a.nickname,a.status,u.raw_app_meta_data FROM worship_accounts a JOIN auth_users u ON u.id=a.user_id WHERE a.status='active' AND a.username_key<>'admin@mart' ORDER BY lower(COALESCE(a.nickname,a.username)),lower(a.username)").all<{user_id:string;username:string;nickname:string|null;status:string;raw_app_meta_data:string}>();
     const relevant = ["presenter_service_order","presenter_add_service_date","presenter_edit_service_date"];
+    // Admin@Mart is the root owner and can manage the recipient list even when
+    // no ordinary feature permissions are stored on the root account.
+    if (!isRoot(caller.row) && !hasAny(permissionsOf(caller.appMeta),relevant))
+      return reply({ error: "Your account needs one of the three Presenter — Service Dates permissions to manage sharing." }, 403);
+    const candidates = await env.DB.prepare("SELECT a.user_id,a.username,a.nickname,a.status,a.sections,u.raw_app_meta_data FROM worship_accounts a JOIN auth_users u ON u.id=a.user_id WHERE a.status='active' AND a.username_key<>'admin@mart' ORDER BY lower(COALESCE(a.nickname,a.username)),lower(a.username)").all<{user_id:string;username:string;nickname:string|null;status:string;sections:string;raw_app_meta_data:string}>();
     const accounts = (candidates.results || []).flatMap(account => {
-      const permissions = permissionsOf(parse<Record<string,unknown>>(account.raw_app_meta_data, {}));
-      const granted = relevant.filter(permission => permissions.has(permission));
+      // Keep the account table's legacy sections value as a fallback for older
+      // migrated accounts; current permission edits are mirrored to both fields.
+      const metadataPermissions = permissionsOf(parse<Record<string,unknown>>(account.raw_app_meta_data, {}));
+      const sectionPermissions = new Set<string>(parse<string[]>(account.sections, []));
+      const granted = relevant.filter(permission => metadataPermissions.has(permission)||sectionPermissions.has(permission));
       return granted.length ? [{ user_id:account.user_id,username:account.username,nickname:account.nickname,permissions:granted }] : [];
     });
     return reply({ accounts });
