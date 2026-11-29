@@ -417,6 +417,7 @@ const TABLES: Record<string,string[]> = {
   worship_password_reset_audit:["id","target_user_id","target_username","reset_by","created_at"],
   worship_playlist_name_options:["id","name","created_by","created_at"],
   worship_playlist_songs:["id","playlist_id","song_id","position"],
+  worship_playlist_shares:["id","playlist_id","shared_with_user_id","shared_with_username","shared_with_nickname","shared_by_user_id","shared_by_username","created_at"],
   worship_playlists:["id","name","description","event_date","created_by","created_at"],
   worship_presentation_assets:["id","title","asset_type","category","storage_path","mime_type","size_bytes","created_by","created_at","file_hash"],
   worship_service_flow:["playlist_id","items","created_by","updated_at"],
@@ -446,12 +447,18 @@ function parseRow(table:string,row:Record<string,unknown>){
   for(const key of ["enabled","is_live","bootstrap_used"])if(key in out)out[key]=out[key]===1||out[key]===true;
   return out;
 }
+const SERVICE_ORDER_PERMISSIONS=["presenter_service_order","presenter_add_service_date","presenter_edit_service_date","presenter_delete_service_date","presenter_add_service_songs","presenter_remove_service_songs","presenter_arrange_service_songs","presenter_song_presentation","hub_setlist"];
+function canReadServiceOrder(perms:Set<string>){return hasAny(perms,SERVICE_ORDER_PERMISSIONS)}
 async function canAccessService(env:Env,userId:string,root:boolean,perms:Set<string>,playlistId:string){
   if(root)return true;
   const own=await env.DB.prepare("SELECT created_by FROM worship_playlists WHERE id=?").bind(playlistId).first<{created_by:string}>();
-  if(own?.created_by===userId&&hasAny(perms,["presenter_service_order","presenter_add_service_date","presenter_edit_service_date","presenter_delete_service_date","presenter_add_service_songs","presenter_arrange_service_songs","presenter_remove_service_songs","presenter_song_presentation","hub_setlist","hub_live_session","hub_lyrics_display","hub_chords_view"]))return true;
+  if(own?.created_by===userId&&canReadServiceOrder(perms))return true;
+  if(canReadServiceOrder(perms)){
+    const shared=await env.DB.prepare("WITH RECURSIVE reachable(user_id) AS (SELECT created_by FROM worship_playlists WHERE id=? UNION SELECT s.shared_with_user_id FROM worship_playlist_shares s JOIN reachable r ON s.shared_by_user_id=r.user_id WHERE s.playlist_id=?) SELECT 1 AS ok FROM reachable WHERE user_id=? LIMIT 1").bind(playlistId,playlistId,userId).first();
+    if(shared)return true;
+  }
   const live=await env.DB.prepare("SELECT 1 AS ok FROM worship_live_sessions WHERE playlist_id=? AND is_live=1 LIMIT 1").bind(playlistId).first();
-  return !!live; // anyone may read a service that is currently live
+  return !!live;
 }
 async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unknown>}|null,table:string,op:string,payload:unknown,filters:{column:string;op:string;value:unknown}[]){
   const row=auth?.row||null, root=!!row&&isRoot(row), perms=permissionsOf(auth?.appMeta||{});
@@ -478,24 +485,37 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
       if(root)return true;
       const ids=filters.filter(x=>x.column==="id"&&x.op==="eq").map(x=>String(x.value));
       if(ids.length)return canAccessService(env,row.user_id,false,perms,ids[0]);
-      return true; // results are limited in dataAction to own playlists + playlists of live sessions
+      return canReadServiceOrder(perms);
     }
     if(op==="insert")return root||((payload as any)?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_add_service_date","hub_setlist"]));
     const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
-    const own=id?await env.DB.prepare("SELECT created_by FROM worship_playlists WHERE id=?").bind(String(id)).first<{created_by:string}>():null;
-    if(op==="update")return root||(own?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_edit_service_date","hub_setlist"]));
-    if(op==="delete")return root||(own?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_delete_service_date","hub_setlist"]));
+    const accessible=!!id&&await canAccessService(env,row.user_id,root,perms,String(id));
+    if(op==="update")return root||(accessible&&hasAny(perms,["presenter_service_order","presenter_edit_service_date","hub_setlist"]));
+    if(op==="delete")return root||(accessible&&hasAny(perms,["presenter_service_order","presenter_delete_service_date","hub_setlist"]));
   }
   if(table==="worship_playlist_songs"){
     const playlistId=String((payload as any)?.playlist_id||filters.find(x=>x.column==="playlist_id"&&x.op==="eq")?.value||"");
-    if(op==="select")return root||!playlistId||canAccessService(env,row.user_id,false,perms,playlistId); // unfiltered reads are limited in dataAction
+    if(op==="select")return root||!playlistId||canAccessService(env,row.user_id,false,perms,playlistId);
     const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
     const actualPlaylist=playlistId||(id?(await env.DB.prepare("SELECT playlist_id FROM worship_playlist_songs WHERE id=?").bind(String(id)).first<{playlist_id:string}>())?.playlist_id:"");
     if(!actualPlaylist)return false;
-    const own=await env.DB.prepare("SELECT created_by FROM worship_playlists WHERE id=?").bind(actualPlaylist).first<{created_by:string}>();
-    if(op==="insert")return root||(own?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_add_service_songs","hub_setlist"]));
-    if(op==="update")return root||(own?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_arrange_service_songs","hub_setlist"]));
-    if(op==="delete")return root||(own?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_remove_service_songs","hub_setlist"]));
+    const accessible=await canAccessService(env,row.user_id,root,perms,actualPlaylist);
+    if(op==="insert")return root||(accessible&&hasAny(perms,["presenter_service_order","presenter_add_service_songs","hub_setlist"]));
+    if(op==="update")return root||(accessible&&hasAny(perms,["presenter_service_order","presenter_arrange_service_songs","hub_setlist"]));
+    if(op==="delete")return root||(accessible&&hasAny(perms,["presenter_service_order","presenter_remove_service_songs","hub_setlist"]));
+  }
+  if(table==="worship_playlist_shares"){
+    const playlistId=String((payload as any)?.playlist_id||filters.find(x=>x.column==="playlist_id"&&x.op==="eq")?.value||"");
+    if(op==="select")return root||!!playlistId&&canReadServiceOrder(perms)&&await canAccessService(env,row.user_id,false,perms,playlistId);
+    if(op==="insert")return !!playlistId&&canReadServiceOrder(perms)&&await canAccessService(env,row.user_id,root,perms,playlistId);
+    if(op==="delete"){
+      const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
+      if(!id)return false;
+      const grant=await env.DB.prepare("SELECT playlist_id,shared_by_user_id FROM worship_playlist_shares WHERE id=?").bind(String(id)).first<{playlist_id:string;shared_by_user_id:string}>();
+      if(!grant)return false;
+      const owner=await env.DB.prepare("SELECT created_by FROM worship_playlists WHERE id=?").bind(grant.playlist_id).first<{created_by:string}>();
+      return root||grant.shared_by_user_id===row.user_id||owner?.created_by===row.user_id;
+    }
   }
   if(table==="worship_live_sessions"||table==="worship_live_state"){
     if(op==="select")return true; // any active account may follow a live session; dataAction hides ended sessions (history) from non-admins
@@ -714,12 +734,22 @@ async function dataAction(req:Request,env:Env){
         // Joiners without song permissions only see songs of live sessions (plus the app logo row).
         filterSql.push("(title='__app_logo__' OR id IN (SELECT song_id FROM worship_playlist_songs WHERE playlist_id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1)) OR id IN (SELECT song_id FROM worship_live_sessions WHERE is_live=1 AND song_id IS NOT NULL))");
       }
+      const serviceRead=canReadServiceOrder(permissionsOf(auth.appMeta));
+      const shareCte="WITH RECURSIVE reachable(playlist_id,user_id) AS (SELECT p.id,s.shared_with_user_id FROM worship_playlists p JOIN worship_playlist_shares s ON s.playlist_id=p.id AND s.shared_by_user_id=p.created_by UNION SELECT s.playlist_id,s.shared_with_user_id FROM worship_playlist_shares s JOIN reachable r ON r.playlist_id=s.playlist_id AND r.user_id=s.shared_by_user_id)";
       if(table==="worship_playlists"){
-        filterSql.push("(created_by=? OR id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1))");
-        values.push(auth.row.user_id);
+        filterSql.push("(created_by=? OR id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1)"+(serviceRead?" OR id IN ("+shareCte+" SELECT playlist_id FROM reachable WHERE user_id=?)":"")+")");
+        values.push(auth.row.user_id);if(serviceRead)values.push(auth.row.user_id);
       }
       if(table==="worship_playlist_songs"){
-        filterSql.push("(playlist_id IN (SELECT id FROM worship_playlists WHERE created_by=?) OR playlist_id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1))");
+        filterSql.push("(playlist_id IN (SELECT id FROM worship_playlists WHERE created_by=?) OR playlist_id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1)"+(serviceRead?" OR playlist_id IN ("+shareCte+" SELECT playlist_id FROM reachable WHERE user_id=?)":"")+")");
+        values.push(auth.row.user_id);if(serviceRead)values.push(auth.row.user_id);
+      }
+      if(table==="worship_playlist_shares"){
+        filterSql.push("(playlist_id IN (SELECT id FROM worship_playlists WHERE created_by=?) OR shared_by_user_id=? OR shared_with_user_id=?)");
+        values.push(auth.row.user_id,auth.row.user_id,auth.row.user_id);
+      }
+      if(table==="worship_songs"&&serviceRead){
+        filterSql.push("id IN (SELECT song_id FROM worship_playlist_songs WHERE playlist_id IN ("+shareCte+" SELECT playlist_id FROM reachable WHERE user_id=?))");
         values.push(auth.row.user_id);
       }
     }
@@ -739,6 +769,19 @@ async function dataAction(req:Request,env:Env){
       const insertedIds:string[]=[];
       for(const sourceRecord of records){
         const record={...sourceRecord};
+        if(table==="worship_playlist_shares"){
+          const playlistId=String(record.playlist_id||"");
+          const targetName=String(record.shared_with_username||"").trim();
+          if(!playlistId||!targetName)throw new Error("Choose a Service Date and an account username.");
+          const target=await env.DB.prepare("SELECT a.user_id,a.username,a.username_key,a.nickname,a.status,u.raw_app_meta_data FROM worship_accounts a JOIN auth_users u ON u.id=a.user_id WHERE a.username_key=? LIMIT 1").bind(norm(targetName)).first<{user_id:string;username:string;username_key:string;nickname:string|null;status:string;raw_app_meta_data:string}>();
+          if(!target||target.status!=="active")throw new Error("That account was not found or is not active.");
+          if(target.user_id===auth?.row.user_id)throw new Error("You already have access to your own Service Date.");
+          const targetPermissions=permissionsOf(parse<Record<string,unknown>>(target.raw_app_meta_data,{}));
+          if(!targetPermissions.has("presenter_service_order"))throw new Error("That account must first be granted Service Order permission by the Super Admin.");
+          const existing=await env.DB.prepare("SELECT 1 AS ok FROM worship_playlist_shares WHERE playlist_id=? AND shared_with_user_id=? LIMIT 1").bind(playlistId,target.user_id).first();
+          if(existing)throw new Error("That account already has access to this Service Date.");
+          record.id=crypto.randomUUID();record.playlist_id=playlistId;record.shared_with_user_id=target.user_id;record.shared_with_username=target.username;record.shared_with_nickname=target.nickname||null;record.shared_by_user_id=auth!.row.user_id;record.shared_by_username=auth!.row.username;record.created_at=now();
+        }
         // Supabase supplied these defaults for live sessions. D1 does not, so
         // preserve the same insert contract for the unchanged Presenter client.
         if(table==="worship_live_sessions"){
