@@ -471,14 +471,14 @@ body{height:100vh;height:100dvh;display:flex;flex-direction:column}
  padding:4px 5px 4px 0;scrollbar-gutter:stable;
 }
 #serviceShareAccounts .service-share-account{
- display:grid!important;grid-template-columns:24px minmax(0,1fr);align-items:start!important;
- gap:10px!important;padding:13px 10px!important;margin:0!important;
+ display:grid!important;grid-template-columns:18px minmax(0,1fr);align-items:start!important;
+ column-gap:7px!important;padding:13px 10px!important;margin:0!important;
  border-bottom:1px solid #393064!important;border-radius:8px;
  color:#f5f3ff!important;line-height:1.5;overflow-wrap:anywhere;
 }
 #serviceShareAccounts .service-share-account:nth-child(even){background:#ffffff06}
 #serviceShareAccounts .service-share-account>input[type=checkbox]{
- display:block;width:20px!important;height:20px;min-width:20px;margin:2px 0 0!important;
+ display:block;width:18px!important;min-width:18px!important;max-width:18px!important;height:18px;justify-self:start;align-self:start;margin:2px 0 0!important;
  padding:0;accent-color:#a78bfa;cursor:pointer;
 }
 #serviceShareAccounts .service-share-account>span{display:block;min-width:0;flex:initial!important}
@@ -493,7 +493,7 @@ body{height:100vh;height:100dvh;display:flex;flex-direction:column}
 @media(max-width:620px){
  #serviceShareMenu:not([hidden]){width:calc(100vw - 16px)!important;max-height:90dvh;padding:13px!important}
  #serviceShareAccounts{max-height:58dvh!important}
- #serviceShareAccounts .service-share-account{padding:12px 6px!important;gap:8px!important}
+ #serviceShareAccounts .service-share-account{padding:12px 6px!important;column-gap:6px!important}
  #serviceShareAccounts .service-share-account strong{font-size:13px}
 }
 
