@@ -449,14 +449,16 @@ function parseRow(table:string,row:Record<string,unknown>){
 }
 const SERVICE_ORDER_PERMISSIONS=["presenter_service_order","presenter_add_service_date","presenter_edit_service_date","presenter_delete_service_date","presenter_add_service_songs","presenter_remove_service_songs","presenter_arrange_service_songs","presenter_song_presentation","hub_setlist"];
 function canReadServiceOrder(perms:Set<string>){return hasAny(perms,SERVICE_ORDER_PERMISSIONS)}
-async function canAccessService(env:Env,userId:string,root:boolean,perms:Set<string>,playlistId:string){
+async function canManageServiceAccess(env:Env,userId:string,root:boolean,perms:Set<string>,playlistId:string){
   if(root)return true;
   const own=await env.DB.prepare("SELECT created_by FROM worship_playlists WHERE id=?").bind(playlistId).first<{created_by:string}>();
   if(own?.created_by===userId&&canReadServiceOrder(perms))return true;
-  if(canReadServiceOrder(perms)){
-    const shared=await env.DB.prepare("WITH RECURSIVE reachable(user_id) AS (SELECT created_by FROM worship_playlists WHERE id=? UNION SELECT s.shared_with_user_id FROM worship_playlist_shares s JOIN reachable r ON s.shared_by_user_id=r.user_id WHERE s.playlist_id=?) SELECT 1 AS ok FROM reachable WHERE user_id=? LIMIT 1").bind(playlistId,playlistId,userId).first();
-    if(shared)return true;
-  }
+  if(!canReadServiceOrder(perms))return false;
+  const shared=await env.DB.prepare("WITH RECURSIVE reachable(user_id) AS (SELECT created_by FROM worship_playlists WHERE id=? UNION SELECT s.shared_with_user_id FROM worship_playlist_shares s JOIN reachable r ON s.shared_by_user_id=r.user_id WHERE s.playlist_id=?) SELECT 1 AS ok FROM reachable WHERE user_id=? LIMIT 1").bind(playlistId,playlistId,userId).first();
+  return !!shared;
+}
+async function canAccessService(env:Env,userId:string,root:boolean,perms:Set<string>,playlistId:string){
+  if(await canManageServiceAccess(env,userId,root,perms,playlistId))return true;
   const live=await env.DB.prepare("SELECT 1 AS ok FROM worship_live_sessions WHERE playlist_id=? AND is_live=1 LIMIT 1").bind(playlistId).first();
   return !!live;
 }
@@ -489,7 +491,7 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
     }
     if(op==="insert")return root||((payload as any)?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_add_service_date","hub_setlist"]));
     const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
-    const accessible=!!id&&await canAccessService(env,row.user_id,root,perms,String(id));
+    const accessible=!!id&&await canManageServiceAccess(env,row.user_id,root,perms,String(id));
     if(op==="update")return root||(accessible&&hasAny(perms,["presenter_service_order","presenter_edit_service_date","hub_setlist"]));
     if(op==="delete")return root||(accessible&&hasAny(perms,["presenter_service_order","presenter_delete_service_date","hub_setlist"]));
   }
@@ -499,7 +501,7 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
     const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
     const actualPlaylist=playlistId||(id?(await env.DB.prepare("SELECT playlist_id FROM worship_playlist_songs WHERE id=?").bind(String(id)).first<{playlist_id:string}>())?.playlist_id:"");
     if(!actualPlaylist)return false;
-    const accessible=await canAccessService(env,row.user_id,root,perms,actualPlaylist);
+    const accessible=await canManageServiceAccess(env,row.user_id,root,perms,actualPlaylist);
     if(op==="insert")return root||(accessible&&hasAny(perms,["presenter_service_order","presenter_add_service_songs","hub_setlist"]));
     if(op==="update")return root||(accessible&&hasAny(perms,["presenter_service_order","presenter_arrange_service_songs","hub_setlist"]));
     if(op==="delete")return root||(accessible&&hasAny(perms,["presenter_service_order","presenter_remove_service_songs","hub_setlist"]));
@@ -507,7 +509,7 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
   if(table==="worship_playlist_shares"){
     const playlistId=String((payload as any)?.playlist_id||filters.find(x=>x.column==="playlist_id"&&x.op==="eq")?.value||"");
     if(op==="select")return root||!!playlistId&&canReadServiceOrder(perms)&&await canAccessService(env,row.user_id,false,perms,playlistId);
-    if(op==="insert")return !!playlistId&&canReadServiceOrder(perms)&&await canAccessService(env,row.user_id,root,perms,playlistId);
+    if(op==="insert")return root||!!playlistId&&canReadServiceOrder(perms)&&await canManageServiceAccess(env,row.user_id,false,perms,playlistId);
     if(op==="delete"){
       const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
       if(!id)return false;
