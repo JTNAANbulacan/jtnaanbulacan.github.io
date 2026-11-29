@@ -755,7 +755,7 @@ async function chooseLyricEffect(effect){
 const SONG_BACKDROP_STORAGE_KEY='jtnaan_song_backdrops_v1';
 function songBackdropMap(){try{const v=JSON.parse(localStorage.getItem(SONG_BACKDROP_STORAGE_KEY)||'{}');return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch(_){return {}}}
 function rememberSongBackdrop(songId,bg){if(!songId)return;const map=songBackdropMap();if(bg)map[String(songId)]=bg;else delete map[String(songId)];try{localStorage.setItem(SONG_BACKDROP_STORAGE_KEY,JSON.stringify(map))}catch(e){setStatus('Could not save this song background on this device: '+e.message)}}
-function backdropForSong(songId){return songId?servicePresentation.song_backdrops?.[String(songId)]||null:servicePresentation.default_backdrop||null}
+function backdropForSong(songId){return songId?servicePresentation.song_backdrops?.[String(songId)]||servicePresentation.default_backdrop||null:servicePresentation.default_backdrop||null}
 
 function formatCountdown(d){const remain=Math.max(0,Math.ceil((Number(d.started_at)+Number(d.duration)*1000-Date.now())/1000));return (d.title||'Get Ready')+'\n'+String(Math.floor(remain/60)).padStart(2,'0')+':'+String(remain%60).padStart(2,'0')}
 function setStatus(v){$('statusline').textContent=v}
@@ -794,7 +794,7 @@ $('sectionTabs').innerHTML=sections.map((s,i)=>'<button class="'+(i===sectionInd
 const sl=currentSlides();$('slidecount').textContent=sl.length+' slides';$('slides').innerHTML=sl.map((x,i)=>'<div class="thumb '+(i===slideIndex?'active':'')+'" data-slide="'+i+'"><span class="n">'+(i+1)+'</span><span class="thumb-copy">'+esc(x)+'</span></div>').join('')||'<div class="empty">Choose a song to view slides.</div>';document.querySelectorAll('[data-slide]').forEach(b=>{b.onclick=()=>goSlide(+b.dataset.slide);applyPreviewBackdrop(b,state().backdrop);applyLyricEffect(b);applyPresentationFont(b)});
 const a=sl[slideIndex]||'',b=sl[slideIndex+1]||'';const custom=state().custom_slide;if(custom){const livePrefix=live?.is_live?'LIVE · ':'PREVIEW · ';$('liveTitle').textContent=livePrefix+(custom.title||custom.media_name||'Custom slide');const scripture=custom.type==='scripture'?scriptureSlideText(custom):null;if(custom.type==='service_media'&&custom.url){const host=$('livePreview');host.replaceChildren();host.style.background='transparent';const media= document.createElement(custom.media_type==='video'?'video':'img');media.src=custom.url;if(custom.media_type==='video'){media.autoplay=true;media.muted=true;media.loop=true;media.playsInline=true;media.controls=false;const play=media.play();if(play?.catch)play.catch(()=>{setStatus('Live preview: video could not autoplay in this browser. Use the audience display to verify playback.');})}else media.alt=custom.media_name||custom.title||'Service Flow media';media.style.cssText='display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;border-radius:10px';host.append(media);setPreviewText($('nextPreview'),'Service Flow media is currently presented.')}else{setPreviewText($('livePreview'),custom.type==='countdown'?formatCountdown(custom):((custom.title||'')+'\n'+(scripture?scripture.shown.join('\n'):(custom.body||''))));setPreviewText($('nextPreview'),scripture?'Two verses per slide':'Custom slide')}}else{$('liveTitle').textContent=(selected?.title||'No song')+' · '+(sections[sectionIndex]?.name||'');setPreviewText($('livePreview'),state().blank?'':a);setPreviewText($('nextPreview'),b)}
 const previewBackdrop=custom?.type==='countdown'?state().backdrop:(custom?null:state().backdrop);if(custom?.type!=='service_media')applyPreviewBackdrop($('livePreview'),previewBackdrop);applyPreviewBackdrop($('nextPreview'),custom?.type==='service_media'?null:previewBackdrop);applyLyricEffect($('livePreview'));applyLyricEffect($('nextPreview'));applyPresentationFont($('livePreview'));applyPresentationFont($('nextPreview'));renderLyricEffectGallery();$('counter').textContent=custom?.type==='scripture'?(()=>{const q=scriptureSlideText(custom),first=(Number(custom.verse_start)||1)+q.start,last=first+q.shown.length-1;return q.shown.length?'Verses '+first+'–'+last+' / '+q.verses.length:'0 / 0'})():sl.length?(slideIndex+1)+' / '+sl.length:'0 / 0';$('previous').disabled=false;$('next').disabled=false;$('liveBadge').textContent=live?.is_live?(ctl()?'LIVE · CONTROLLING':'LIVE · FOLLOWING'):'OFFLINE';renderSessionTimer();$('sessionCodeDisplay').hidden=!(live?.is_live&&ctl()&&live?.session_code);$('sessionCodeValue').textContent=live?.is_live&&ctl()&&live?.session_code?live.session_code:'------';$('startLive').disabled=!!(live?.is_live&&ctl());$('joinLive').disabled=false;$('endLive').disabled=!ctl();$('openDisplay').disabled=!ctl();$('displayInfo').textContent=ctl()?'Live session is active. Open a projector or stage display at any time.':'Start a live session to enable projector output.';renderLibrarySearch()}
-function renderPlaylistOptions(){const el=$('playlistSelect'),v=el.value;el.innerHTML=playlists.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+(p.event_date?' · '+esc(String(p.event_date).slice(0,10)):'')+'</option>').join('')||'<option value="">No playlists found</option>';if(playlists.some(p=>p.id===v))el.value=v;else if(playlists.length)el.value=playlists[0].id;$('sharePlaylist').disabled=!canAny('presenter_service_order','presenter_add_service_date','presenter_edit_service_date')||!playlists.length}
+function renderPlaylistOptions(){const el=$('playlistSelect'),v=el.value;el.innerHTML=playlists.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+(p.event_date?' · '+esc(String(p.event_date).slice(0,10)):'')+'</option>').join('')||'<option value="">No playlists found</option>';if(playlists.some(p=>p.id===v))el.value=v;else if(playlists.length)el.value=playlists[0].id;$('sharePlaylist').disabled=!playlists.some(p=>p.id===$('playlistSelect').value)}
 function renderLibrarySearch(){
  const q=$('librarySearch').value.trim().toLowerCase(),used=new Set(links.filter(x=>x.playlist_id===$('playlistSelect').value).map(x=>x.song_id));
  const ordered=[...songs].filter(s=>s.title!=='__app_logo__').sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
@@ -877,7 +877,7 @@ async function managePlaylistShares(){
  if(!accounts.length){list.innerHTML='<div class="muted" style="padding:12px">No eligible accounts are available for this Service Date.</div>';status.textContent='No eligible recipients';$('saveServiceShare').disabled=false;return}
  list.innerHTML=accounts.map(account=>{
   const grant=directByUser.get(account.user_id);
-  const canRevoke=!!grant&&(grant.shared_by_user_id===user.id||playlist.created_by===user.id||isSuperAdmin());
+  const canRevoke=!!grant&&(grant.shared_by_user_id===user.id||isSuperAdmin());
   const locked=!!grant&&!canRevoke;
   return '<label class="service-share-account"><input type="checkbox" data-share-user="'+esc(account.user_id)+'" '+(grant?'checked ':'')+(locked?'disabled ':'')+'><span><strong>'+esc(account.nickname||account.username)+'</strong><small>@'+esc(account.username)+'</small></span></label>';
  }).join('');
@@ -890,7 +890,6 @@ async function savePlaylistShares(){
  const accounts=[...list.querySelectorAll('[data-share-user]')],sharesResult=await db.from('worship_playlist_shares').select('*').eq('playlist_id',playlistId);
  if(sharesResult.error){status.textContent='Could not verify existing shares: '+sharesResult.error.message;return}
  const current=new Map((sharesResult.data||[]).map(x=>[x.shared_with_user_id,x]));
- const selectedIds=new Set(accounts.filter(x=>x.checked).map(x=>x.dataset.shareUser));
  button.disabled=true;status.textContent='Saving Service Date presentation and sharing…';
  try{
   // Save the per-date font and all current song backgrounds before granting access.
@@ -902,7 +901,7 @@ async function savePlaylistShares(){
     if(!account)continue;
     const result=await db.from('worship_playlist_shares').insert({playlist_id:playlistId,shared_with_username:account.username});
     if(result.error)throw result.error;
-   }else if(!input.checked&&grant&&(grant.shared_by_user_id===user.id||playlist.created_by===user.id||isSuperAdmin())){
+   }else if(!input.checked&&grant&&(grant.shared_by_user_id===user.id||isSuperAdmin())){
     const result=await db.from('worship_playlist_shares').delete().eq('id',grant.id);
     if(result.error)throw result.error;
    }
