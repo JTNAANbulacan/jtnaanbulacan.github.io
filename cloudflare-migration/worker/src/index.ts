@@ -790,10 +790,10 @@ async function dataAction(req:Request,env:Env){
           const playlistId=String(record.playlist_id||"");
           const targetName=String(record.shared_with_username||"").trim();
           if(!playlistId||!targetName)throw new Error("Choose a Service Date and an account username.");
-          const target=await env.DB.prepare("SELECT a.user_id,a.username,a.username_key,a.nickname,a.status,u.raw_app_meta_data FROM worship_accounts a JOIN auth_users u ON u.id=a.user_id WHERE a.username_key=? LIMIT 1").bind(norm(targetName)).first<{user_id:string;username:string;username_key:string;nickname:string|null;status:string;raw_app_meta_data:string}>();
+          const target=await env.DB.prepare("SELECT a.user_id,a.username,a.username_key,a.nickname,a.status,a.sections,u.raw_app_meta_data FROM worship_accounts a JOIN auth_users u ON u.id=a.user_id WHERE a.username_key=? LIMIT 1").bind(norm(targetName)).first<{user_id:string;username:string;username_key:string;nickname:string|null;status:string;sections:string;raw_app_meta_data:string}>();
           if(!target||target.status!=="active")throw new Error("That account was not found or is not active.");
           if(target.user_id===auth?.row.user_id)throw new Error("You already have access to your own Service Date.");
-          const targetPermissions=permissionsOf(parse<Record<string,unknown>>(target.raw_app_meta_data,{}));
+          const targetPermissions=new Set<string>([...permissionsOf(parse<Record<string,unknown>>(target.raw_app_meta_data,{})),...parse<string[]>(target.sections,[])]);
           if(!hasAny(targetPermissions,["presenter_service_order","presenter_add_service_date","presenter_edit_service_date"]))throw new Error("That account must first be granted Service Order permission by the Super Admin.");
           const existing=await env.DB.prepare("SELECT 1 AS ok FROM worship_playlist_shares WHERE playlist_id=? AND shared_with_user_id=? LIMIT 1").bind(playlistId,target.user_id).first();
           if(existing)throw new Error("That account already has access to this Service Date.");
