@@ -405,7 +405,9 @@ const SERVICE_DATA_PERMISSIONS=[
   "presenter_add_service_songs","presenter_remove_service_songs","presenter_arrange_service_songs",
   "presenter_song_presentation","hub_setlist"
 ];
+const SERVICE_SONG_LIBRARY_PERMISSIONS=["presenter_service_order","presenter_add_service_songs","presenter_song_presentation","hub_setlist"];
 function canReadSharedServices(perms:Set<string>){return hasAny(perms,SERVICE_DATA_PERMISSIONS);}
+function canReadSharedServiceSongLibrary(perms:Set<string>){return hasAny(perms,SERVICE_SONG_LIBRARY_PERMISSIONS);}
 // Admin@Mart is a reserved, unique login identity. Use its normalized account key as the
 // authoritative root identity so an imported/stale role value cannot lock the owner out.
 // The account must still be active; ordinary accounts cannot register or rename to this key.
@@ -679,9 +681,17 @@ async function dataAction(req:Request,env:Env){
         // Session History stays Super Admin only: everyone else sees live sessions only (or one session looked up by its id).
         filterSql.push("is_live=1");
       }
-      if(table==="worship_songs"&&!hasAny(permissionsOf(auth.appMeta),["hub_song_library","hub_add_song","hub_setlist","hub_live_session","presenter_song_library","presenter_add_song","presenter_song_presentation"])){
-        // Joiners without song permissions only see songs of live sessions (plus the app logo row).
-        filterSql.push("(title='__app_logo__' OR id IN (SELECT song_id FROM worship_playlist_songs WHERE playlist_id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1)) OR id IN (SELECT song_id FROM worship_live_sessions WHERE is_live=1 AND song_id IS NOT NULL))");
+      const perms=permissionsOf(auth.appMeta);
+      if(table==="worship_songs"&&!hasAny(perms,["hub_song_library","hub_add_song","hub_setlist","hub_live_session","presenter_song_library","presenter_add_song","presenter_song_presentation"])){
+        if(canReadSharedServiceSongLibrary(perms)){
+          // Service-order managers can search the shared song library to add songs.
+        }else if(canReadSharedServices(perms)){
+          // Date-only managers can read songs already attached to team Service Dates.
+          filterSql.push("id IN (SELECT song_id FROM worship_playlist_songs)");
+        }else{
+          // Joiners without song permissions only see songs of live sessions (plus the app logo row).
+          filterSql.push("(title='__app_logo__' OR id IN (SELECT song_id FROM worship_playlist_songs WHERE playlist_id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1)) OR id IN (SELECT song_id FROM worship_live_sessions WHERE is_live=1 AND song_id IS NOT NULL))");
+        }
       }
       if(table==="worship_playlists"&&!sharedServiceRead){
         filterSql.push("(created_by=? OR id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1))");
