@@ -346,10 +346,9 @@ async function authAction(req: Request, env: Env) {
   if (action === "list_service_share_accounts") {
     const caller = await authenticate(req, env);
     const relevant = ["presenter_service_order","presenter_add_service_date","presenter_edit_service_date"];
-    // Admin@Mart is the root owner and can manage the recipient list even when
-    // no ordinary feature permissions are stored on the root account.
-    if (!isRoot(caller.row) && !hasAny(permissionsOf(caller.appMeta),relevant))
-      return reply({ error: "Your account needs one of the three Presenter — Service Dates permissions to manage sharing." }, 403);
+    const playlistId = String(body.playlistId || "");
+    if (!playlistId || !await canShareService(env,caller.row.user_id,isRoot(caller.row),permissionsOf(caller.appMeta),playlistId))
+      return reply({ error: "You do not have sharing access to this Service Date." }, 403);
     const candidates = await env.DB.prepare("SELECT a.user_id,a.username,a.nickname,a.status,a.sections,u.raw_app_meta_data FROM worship_accounts a JOIN auth_users u ON u.id=a.user_id WHERE a.status='active' AND a.username_key<>'admin@mart' ORDER BY lower(COALESCE(a.nickname,a.username)),lower(a.username)").all<{user_id:string;username:string;nickname:string|null;status:string;sections:string;raw_app_meta_data:string}>();
     const accounts = (candidates.results || []).flatMap(account => {
       // Keep the account table's legacy sections value as a fallback for older
@@ -436,6 +435,7 @@ const TABLES: Record<string,string[]> = {
   worship_playlist_name_options:["id","name","created_by","created_at"],
   worship_playlist_songs:["id","playlist_id","song_id","position"],
   worship_playlist_shares:["id","playlist_id","shared_with_user_id","shared_with_username","shared_with_nickname","shared_by_user_id","shared_by_username","created_at"],
+  worship_playlist_presentation:["playlist_id","song_backdrops","default_backdrop","font_family","updated_by","updated_at"],
   worship_playlists:["id","name","description","event_date","created_by","created_at"],
   worship_presentation_assets:["id","title","asset_type","category","storage_path","mime_type","size_bytes","created_by","created_at","file_hash"],
   worship_service_flow:["playlist_id","items","created_by","updated_at"],
@@ -445,7 +445,7 @@ const TABLES: Record<string,string[]> = {
 };
 const JSON_FIELDS: Record<string,string[]> = {
   worship_accounts:["sections"], worship_live_sessions:["annotations","presentation_state"],
-  worship_live_state:["annotations"], worship_service_flow:["items"], church_records:["data"]
+  worship_live_state:["annotations"], worship_service_flow:["items"], worship_playlist_presentation:["song_backdrops","default_backdrop"], church_records:["data"]
 };
 function permissionsOf(meta:Record<string,unknown>){
   const value=meta.permissions;
@@ -475,8 +475,25 @@ async function canManageServiceAccess(env:Env,userId:string,root:boolean,perms:S
   const shared=await env.DB.prepare("WITH RECURSIVE reachable(user_id) AS (SELECT created_by FROM worship_playlists WHERE id=? UNION SELECT s.shared_with_user_id FROM worship_playlist_shares s JOIN reachable r ON s.shared_by_user_id=r.user_id WHERE s.playlist_id=?) SELECT 1 AS ok FROM reachable WHERE user_id=? LIMIT 1").bind(playlistId,playlistId,userId).first();
   return !!shared;
 }
+async function canShareService(env:Env,userId:string,root:boolean,perms:Set<string>,playlistId:string){
+  if(root)return true;
+  const own=await env.DB.prepare("SELECT created_by FROM worship_playlists WHERE id=?").bind(playlistId).first<{created_by:string}>();
+  if(own?.created_by===userId&&canReadServiceOrder(perms))return true;
+  const shared=await env.DB.prepare("WITH RECURSIVE reachable(user_id) AS (SELECT created_by FROM worship_playlists WHERE id=? UNION SELECT s.shared_with_user_id FROM worship_playlist_shares s JOIN reachable r ON s.shared_by_user_id=r.user_id WHERE s.playlist_id=?) SELECT 1 AS ok FROM reachable WHERE user_id=? LIMIT 1").bind(playlistId,playlistId,userId).first();
+  return !!shared;
+}
+async function hasSharedServiceAccess(env:Env,userId:string,playlistId?:string){
+  const sql="WITH RECURSIVE reachable(playlist_id,user_id) AS (SELECT p.id,s.shared_with_user_id FROM worship_playlists p JOIN worship_playlist_shares s ON s.playlist_id=p.id AND s.shared_by_user_id=p.created_by UNION SELECT s.playlist_id,s.shared_with_user_id FROM worship_playlist_shares s JOIN reachable r ON r.playlist_id=s.playlist_id AND r.user_id=s.shared_by_user_id) SELECT 1 AS ok FROM reachable WHERE user_id=?"+(playlistId?" AND playlist_id=?":"")+" LIMIT 1";
+  const result=playlistId?await env.DB.prepare(sql).bind(userId,playlistId).first():await env.DB.prepare(sql).bind(userId).first();
+  return !!result;
+}
+async function canEditPlaylistPresentation(env:Env,userId:string,root:boolean,perms:Set<string>,playlistId:string){
+  if(await canManageServiceAccess(env,userId,root,perms,playlistId))return true;
+  return await canShareService(env,userId,root,perms,playlistId)&&hasAny(perms,["presenter_background_layout","presenter_apply_backgrounds","presenter_stage_display","presenter_adjust_lyrics_size"]);
+}
 async function canAccessService(env:Env,userId:string,root:boolean,perms:Set<string>,playlistId:string){
   if(await canManageServiceAccess(env,userId,root,perms,playlistId))return true;
+  if(await canShareService(env,userId,root,perms,playlistId))return true;
   const live=await env.DB.prepare("SELECT 1 AS ok FROM worship_live_sessions WHERE playlist_id=? AND is_live=1 LIMIT 1").bind(playlistId).first();
   return !!live;
 }
@@ -526,8 +543,8 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
   }
   if(table==="worship_playlist_shares"){
     const playlistId=String((payload as any)?.playlist_id||filters.find(x=>x.column==="playlist_id"&&x.op==="eq")?.value||"");
-    if(op==="select")return root||!!playlistId&&canReadServiceOrder(perms)&&await canAccessService(env,row.user_id,false,perms,playlistId);
-    if(op==="insert")return root||!!playlistId&&canReadServiceOrder(perms)&&await canManageServiceAccess(env,row.user_id,false,perms,playlistId);
+    if(op==="select")return root||!!playlistId&&await canShareService(env,row.user_id,false,perms,playlistId);
+    if(op==="insert")return root||!!playlistId&&await canShareService(env,row.user_id,false,perms,playlistId);
     if(op==="delete"){
       const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
       if(!id)return false;
@@ -564,14 +581,21 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
     }
     return false;
   }
+  if(table==="worship_playlist_presentation"){
+    const playlistId=String((payload as any)?.playlist_id||filters.find(x=>x.column==="playlist_id"&&x.op==="eq")?.value||"");
+    if(!playlistId)return false;
+    if(op==="select")return root||await canAccessService(env,row.user_id,false,perms,playlistId);
+    if(op==="insert"||op==="upsert"||op==="update")return root||await canEditPlaylistPresentation(env,row.user_id,false,perms,playlistId);
+    return false;
+  }
   if(table==="worship_presentation_assets"){
-    if(op==="select")return root||hasAny(perms,["hub_background_layout","presenter_background_layout","presenter_background_media","presenter_upload_background_images","presenter_upload_background_videos","presenter_apply_backgrounds","presenter_present_backgrounds","presenter_refresh_backgrounds","presenter_rename_backgrounds","presenter_categorize_backgrounds","presenter_delete_backgrounds","presenter_dedupe_backgrounds","presenter_song_presentation"]);
+    if(op==="select")return root||hasAny(perms,["hub_background_layout","presenter_background_layout","presenter_background_media","presenter_upload_background_images","presenter_upload_background_videos","presenter_apply_backgrounds","presenter_present_backgrounds","presenter_refresh_backgrounds","presenter_rename_backgrounds","presenter_categorize_backgrounds","presenter_delete_backgrounds","presenter_dedupe_backgrounds","presenter_song_presentation"])||await hasSharedServiceAccess(env,row.user_id);
     if(op==="insert")return root||hasAny(perms,["hub_background_layout","presenter_background_media","presenter_upload_background_images","presenter_upload_background_videos"]);
     if(op==="update")return root||hasAny(perms,["hub_background_layout","presenter_background_media","presenter_rename_backgrounds","presenter_categorize_backgrounds"]);
     if(op==="delete")return root||hasAny(perms,["hub_background_layout","presenter_background_media","presenter_delete_backgrounds","presenter_dedupe_backgrounds"]);
   }
   if(table==="worship_service_flow"){
-    if(op==="select")return root||hasAny(perms,["presenter_song_presentation","presenter_service_flow","presenter_add_service_flow","presenter_edit_service_flow","presenter_delete_service_flow","presenter_upload_service_media","presenter_remove_service_media","presenter_upload_service_documents","presenter_manage_service_pages","presenter_present_service_flow"]);
+    if(op==="select"){const playlistId=String(filters.find(x=>x.column==="playlist_id"&&x.op==="eq")?.value||"");return root||hasAny(perms,["presenter_song_presentation","presenter_service_flow","presenter_add_service_flow","presenter_edit_service_flow","presenter_delete_service_flow","presenter_upload_service_media","presenter_remove_service_media","presenter_upload_service_documents","presenter_manage_service_pages","presenter_present_service_flow"])||!!playlistId&&await canAccessService(env,row.user_id,false,perms,playlistId);}
     if(op==="insert")return root||hasAny(perms,["presenter_service_flow","presenter_add_service_flow"]);
     if(op==="update")return root||hasAny(perms,["presenter_service_flow","presenter_add_service_flow","presenter_edit_service_flow","presenter_upload_service_media","presenter_remove_service_media","presenter_upload_service_documents","presenter_manage_service_pages"]);
     if(op==="delete")return root||hasAny(perms,["presenter_service_flow","presenter_delete_service_flow"]);
@@ -750,7 +774,7 @@ async function dataAction(req:Request,env:Env){
         // Session History stays Super Admin only: everyone else sees live sessions only (or one session looked up by its id).
         filterSql.push("is_live=1");
       }
-      const serviceRead=canReadServiceOrder(permissionsOf(auth.appMeta));
+      const serviceRead=canReadServiceOrder(permissionsOf(auth.appMeta))||await hasSharedServiceAccess(env,auth.row.user_id);
       const shareCte="WITH RECURSIVE reachable(playlist_id,user_id) AS (SELECT p.id,s.shared_with_user_id FROM worship_playlists p JOIN worship_playlist_shares s ON s.playlist_id=p.id AND s.shared_by_user_id=p.created_by UNION SELECT s.playlist_id,s.shared_with_user_id FROM worship_playlist_shares s JOIN reachable r ON r.playlist_id=s.playlist_id AND r.user_id=s.shared_by_user_id)";
       if(table==="worship_songs"&&!hasAny(permissionsOf(auth.appMeta),["hub_song_library","hub_add_song","hub_setlist","hub_live_session","presenter_song_library","presenter_add_song","presenter_song_presentation"])){
         // Keep the ordinary joiner restriction, while allowing only songs attached to dates explicitly shared with this account.
@@ -766,6 +790,10 @@ async function dataAction(req:Request,env:Env){
         values.push(auth.row.user_id);if(serviceRead)values.push(auth.row.user_id);
       }
       if(table==="worship_playlist_shares"){
+        filterSql.push("(playlist_id IN (SELECT id FROM worship_playlists WHERE created_by=? OR id IN ("+shareCte+" SELECT playlist_id FROM reachable WHERE user_id=?)))");
+        values.push(auth.row.user_id,auth.row.user_id);
+      }
+      if(table==="worship_playlist_presentation"){
         filterSql.push("(playlist_id IN (SELECT id FROM worship_playlists WHERE created_by=? OR id IN ("+shareCte+" SELECT playlist_id FROM reachable WHERE user_id=?)))");
         values.push(auth.row.user_id,auth.row.user_id);
       }
