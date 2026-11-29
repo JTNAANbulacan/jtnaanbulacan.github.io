@@ -343,6 +343,20 @@ async function authAction(req: Request, env: Env) {
       await env.DB.prepare("UPDATE auth_users SET raw_user_meta_data=?,updated_at=? WHERE id=?").bind(JSON.stringify(caller.userMeta), now(), caller.row.user_id).run();
     return reply({ ok: true, message: "Account details updated.", username: nextUsername ?? caller.row.username, nickname: nickname ?? (caller.row.nickname || caller.userMeta.nickname || "") });
   }
+  if (action === "list_service_share_accounts") {
+    const caller = await authenticate(req, env);
+    const callerPermissions = permissionsOf(caller.appMeta);
+    if (!callerPermissions.has("presenter_service_order"))
+      return reply({ error: "Service Order permission is required to view share recipients." }, 403);
+    const candidates = await env.DB.prepare("SELECT a.user_id,a.username,a.nickname,a.status,u.raw_app_meta_data FROM worship_accounts a JOIN auth_users u ON u.id=a.user_id WHERE a.status='active' AND a.username_key<>'admin@mart' ORDER BY lower(COALESCE(a.nickname,a.username)),lower(a.username)").all<{user_id:string;username:string;nickname:string|null;status:string;raw_app_meta_data:string}>();
+    const relevant = ["presenter_service_order","presenter_add_service_date","presenter_edit_service_date"];
+    const accounts = (candidates.results || []).flatMap(account => {
+      const permissions = permissionsOf(parse<Record<string,unknown>>(account.raw_app_meta_data, {}));
+      const granted = relevant.filter(permission => permissions.has(permission));
+      return granted.length ? [{ user_id:account.user_id,username:account.username,nickname:account.nickname,permissions:granted }] : [];
+    });
+    return reply({ accounts });
+  }
   return reply({ error: "Unknown action." }, 400);
 }
 async function accessAction(req: Request, env: Env) {
