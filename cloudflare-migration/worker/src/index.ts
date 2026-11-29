@@ -398,6 +398,16 @@ function permissionsOf(meta:Record<string,unknown>){
   return new Set<string>();
 }
 function hasAny(set:Set<string>,keys:string[]){return keys.some(k=>set.has(k));}
+// Service Dates and their song links are shared team resources. These permissions
+// grant visibility across creators; mutation permissions are checked separately.
+const SERVICE_DATA_PERMISSIONS=[
+  "presenter_service_order","presenter_add_service_date","presenter_edit_service_date","presenter_delete_service_date",
+  "presenter_add_service_songs","presenter_remove_service_songs","presenter_arrange_service_songs",
+  "presenter_song_presentation","hub_setlist"
+];
+const SERVICE_SONG_LIBRARY_PERMISSIONS=["presenter_service_order","presenter_add_service_songs","presenter_song_presentation","hub_setlist"];
+function canReadSharedServices(perms:Set<string>){return hasAny(perms,SERVICE_DATA_PERMISSIONS);}
+function canReadSharedServiceSongLibrary(perms:Set<string>){return hasAny(perms,SERVICE_SONG_LIBRARY_PERMISSIONS);}
 // Admin@Mart is a reserved, unique login identity. Use its normalized account key as the
 // authoritative root identity so an imported/stale role value cannot lock the owner out.
 // The account must still be active; ordinary accounts cannot register or rename to this key.
@@ -410,11 +420,11 @@ function parseRow(table:string,row:Record<string,unknown>){
   return out;
 }
 async function canAccessService(env:Env,userId:string,root:boolean,perms:Set<string>,playlistId:string){
-  if(root)return true;
+  if(root||canReadSharedServices(perms))return true;
   const own=await env.DB.prepare("SELECT created_by FROM worship_playlists WHERE id=?").bind(playlistId).first<{created_by:string}>();
-  if(own?.created_by===userId&&hasAny(perms,["presenter_service_order","presenter_add_service_date","presenter_edit_service_date","presenter_delete_service_date","presenter_add_service_songs","presenter_arrange_service_songs","presenter_remove_service_songs","presenter_song_presentation","hub_setlist","hub_live_session","hub_lyrics_display","hub_chords_view"]))return true;
+  if(own?.created_by===userId&&hasAny(perms,["hub_live_session","hub_lyrics_display","hub_chords_view"]))return true;
   const live=await env.DB.prepare("SELECT 1 AS ok FROM worship_live_sessions WHERE playlist_id=? AND is_live=1 LIMIT 1").bind(playlistId).first();
-  return !!live; // anyone may read a service that is currently live
+  return !!live; // users without shared Service Date access may still follow a live service
 }
 async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unknown>}|null,table:string,op:string,payload:unknown,filters:{column:string;op:string;value:unknown}[]){
   const row=auth?.row||null, root=!!row&&isRoot(row), perms=permissionsOf(auth?.appMeta||{});
@@ -438,27 +448,25 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
   }
   if(table==="worship_playlists"){
     if(op==="select"){
-      if(root)return true;
+      if(root||canReadSharedServices(perms))return true;
       const ids=filters.filter(x=>x.column==="id"&&x.op==="eq").map(x=>String(x.value));
       if(ids.length)return canAccessService(env,row.user_id,false,perms,ids[0]);
-      return true; // results are limited in dataAction to own playlists + playlists of live sessions
+      return true; // dataAction limits users without shared access to their own and live Service Dates
     }
     if(op==="insert")return root||((payload as any)?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_add_service_date","hub_setlist"]));
     const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
-    const own=id?await env.DB.prepare("SELECT created_by FROM worship_playlists WHERE id=?").bind(String(id)).first<{created_by:string}>():null;
-    if(op==="update")return root||(own?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_edit_service_date","hub_setlist"]));
-    if(op==="delete")return root||(own?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_delete_service_date","hub_setlist"]));
+    if(op==="update")return root||!!id&&hasAny(perms,["presenter_service_order","presenter_edit_service_date","hub_setlist"]);
+    if(op==="delete")return root||!!id&&hasAny(perms,["presenter_service_order","presenter_delete_service_date","hub_setlist"]);
   }
   if(table==="worship_playlist_songs"){
     const playlistId=String((payload as any)?.playlist_id||filters.find(x=>x.column==="playlist_id"&&x.op==="eq")?.value||"");
-    if(op==="select")return root||!playlistId||canAccessService(env,row.user_id,false,perms,playlistId); // unfiltered reads are limited in dataAction
+    if(op==="select")return root||canReadSharedServices(perms)||!playlistId||canAccessService(env,row.user_id,false,perms,playlistId); // shared permissions expose all team playlists
     const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;
     const actualPlaylist=playlistId||(id?(await env.DB.prepare("SELECT playlist_id FROM worship_playlist_songs WHERE id=?").bind(String(id)).first<{playlist_id:string}>())?.playlist_id:"");
     if(!actualPlaylist)return false;
-    const own=await env.DB.prepare("SELECT created_by FROM worship_playlists WHERE id=?").bind(actualPlaylist).first<{created_by:string}>();
-    if(op==="insert")return root||(own?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_add_service_songs","hub_setlist"]));
-    if(op==="update")return root||(own?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_arrange_service_songs","hub_setlist"]));
-    if(op==="delete")return root||(own?.created_by===row.user_id&&hasAny(perms,["presenter_service_order","presenter_remove_service_songs","hub_setlist"]));
+    if(op==="insert")return root||hasAny(perms,["presenter_service_order","presenter_add_service_songs","hub_setlist"]);
+    if(op==="update")return root||hasAny(perms,["presenter_service_order","presenter_arrange_service_songs","hub_setlist"]);
+    if(op==="delete")return root||hasAny(perms,["presenter_service_order","presenter_remove_service_songs","hub_setlist"]);
   }
   if(table==="worship_live_sessions"||table==="worship_live_state"){
     if(op==="select")return true; // any active account may follow a live session; dataAction hides ended sessions (history) from non-admins
@@ -669,19 +677,28 @@ async function dataAction(req:Request,env:Env){
       else{const opMap:Record<string,string>={eq:"=",neq:"<>",gt:">",gte:">=",lt:"<",lte:"<="};const sqlOp=opMap[f.op];if(!sqlOp)throw new Error("Unsupported filter operator.");filterSql.push(col+" "+sqlOp+" ?");values.push(value);}
     }
     if(op==="select"&&auth&&!isRoot(auth.row)){
+      const sharedServiceRead=canReadSharedServices(permissionsOf(auth.appMeta));
       if(table==="worship_live_sessions"){
         // Session History stays Super Admin only: everyone else sees live sessions only (or one session looked up by its id).
         filterSql.push("is_live=1");
       }
-      if(table==="worship_songs"&&!hasAny(permissionsOf(auth.appMeta),["hub_song_library","hub_add_song","hub_setlist","hub_live_session","presenter_song_library","presenter_add_song","presenter_song_presentation"])){
-        // Joiners without song permissions only see songs of live sessions (plus the app logo row).
-        filterSql.push("(title='__app_logo__' OR id IN (SELECT song_id FROM worship_playlist_songs WHERE playlist_id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1)) OR id IN (SELECT song_id FROM worship_live_sessions WHERE is_live=1 AND song_id IS NOT NULL))");
+      const perms=permissionsOf(auth.appMeta);
+      if(table==="worship_songs"&&!hasAny(perms,["hub_song_library","hub_add_song","hub_setlist","hub_live_session","presenter_song_library","presenter_add_song","presenter_song_presentation"])){
+        if(canReadSharedServiceSongLibrary(perms)){
+          // Service-order managers can search the shared song library to add songs.
+        }else if(canReadSharedServices(perms)){
+          // Date-only managers can read songs already attached to team Service Dates.
+          filterSql.push("id IN (SELECT song_id FROM worship_playlist_songs)");
+        }else{
+          // Joiners without song permissions only see songs of live sessions (plus the app logo row).
+          filterSql.push("(title='__app_logo__' OR id IN (SELECT song_id FROM worship_playlist_songs WHERE playlist_id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1)) OR id IN (SELECT song_id FROM worship_live_sessions WHERE is_live=1 AND song_id IS NOT NULL))");
+        }
       }
-      if(table==="worship_playlists"){
+      if(table==="worship_playlists"&&!sharedServiceRead){
         filterSql.push("(created_by=? OR id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1))");
         values.push(auth.row.user_id);
       }
-      if(table==="worship_playlist_songs"){
+      if(table==="worship_playlist_songs"&&!sharedServiceRead){
         filterSql.push("(playlist_id IN (SELECT id FROM worship_playlists WHERE created_by=?) OR playlist_id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1))");
         values.push(auth.row.user_id);
       }
