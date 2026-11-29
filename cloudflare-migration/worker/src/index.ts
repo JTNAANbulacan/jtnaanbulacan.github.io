@@ -346,7 +346,7 @@ async function authAction(req: Request, env: Env) {
   if (action === "list_service_share_accounts") {
     const caller = await authenticate(req, env);
     const callerPermissions = permissionsOf(caller.appMeta);
-    if (!callerPermissions.has("presenter_service_order"))
+    if (!hasAny(callerPermissions,["presenter_service_order","presenter_add_service_date","presenter_edit_service_date"]))
       return reply({ error: "Service Order permission is required to view share recipients." }, 403);
     const candidates = await env.DB.prepare("SELECT a.user_id,a.username,a.nickname,a.status,u.raw_app_meta_data FROM worship_accounts a JOIN auth_users u ON u.id=a.user_id WHERE a.status='active' AND a.username_key<>'admin@mart' ORDER BY lower(COALESCE(a.nickname,a.username)),lower(a.username)").all<{user_id:string;username:string;nickname:string|null;status:string;raw_app_meta_data:string}>();
     const relevant = ["presenter_service_order","presenter_add_service_date","presenter_edit_service_date"];
@@ -790,7 +790,7 @@ async function dataAction(req:Request,env:Env){
           if(!target||target.status!=="active")throw new Error("That account was not found or is not active.");
           if(target.user_id===auth?.row.user_id)throw new Error("You already have access to your own Service Date.");
           const targetPermissions=permissionsOf(parse<Record<string,unknown>>(target.raw_app_meta_data,{}));
-          if(!targetPermissions.has("presenter_service_order"))throw new Error("That account must first be granted Service Order permission by the Super Admin.");
+          if(!hasAny(targetPermissions,["presenter_service_order","presenter_add_service_date","presenter_edit_service_date"]))throw new Error("That account must first be granted Service Order permission by the Super Admin.");
           const existing=await env.DB.prepare("SELECT 1 AS ok FROM worship_playlist_shares WHERE playlist_id=? AND shared_with_user_id=? LIMIT 1").bind(playlistId,target.user_id).first();
           if(existing)throw new Error("That account already has access to this Service Date.");
           record.id=crypto.randomUUID();record.playlist_id=playlistId;record.shared_with_user_id=target.user_id;record.shared_with_username=target.username;record.shared_with_nickname=target.nickname||null;record.shared_by_user_id=auth!.row.user_id;record.shared_by_username=auth!.row.username;record.created_at=now();
