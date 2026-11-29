@@ -893,7 +893,7 @@ async function savePlaylistShares(){
  button.disabled=true;status.textContent='Saving Service Date presentation and sharing…';
  try{
   // Save the per-date font and all current song backgrounds before granting access.
-  if(!servicePresentationStored&&!await savePlaylistPresentationSettings({song_backdrops:servicePresentation.song_backdrops||{},font_family:servicePresentation.font_family||'system',default_backdrop:servicePresentation.default_backdrop||null}))throw new Error('Presentation settings could not be saved. Sharing was not changed.');
+  if(!servicePresentationStored){const songBackdrops={...(servicePresentation.song_backdrops||{})},activeBackdrop=state().backdrop||null;if(selected&&activeBackdrop&&!songBackdrops[String(selected.id)])songBackdrops[String(selected.id)]=activeBackdrop;if(!await savePlaylistPresentationSettings({song_backdrops:songBackdrops,font_family:servicePresentation.font_family||'system',default_backdrop:servicePresentation.default_backdrop||activeBackdrop}))throw new Error('Presentation settings could not be saved. Sharing was not changed.');}
   for(const input of accounts){
    const id=input.dataset.shareUser,grant=current.get(id);
    if(input.checked&&!grant){
@@ -908,7 +908,7 @@ async function savePlaylistShares(){
   }
   status.textContent='Saved. The selected accounts now have access to this Service Date, its playlist songs, font and backgrounds.';
   const result=await db.from('worship_playlist_shares').select('*').eq('playlist_id',playlistId);
-  if(!result.error){const map=new Map((result.data||[]).map(x=>[x.shared_with_user_id,x]));accounts.forEach(input=>{const grant=map.get(input.dataset.shareUser);input.checked=!!grant;input.disabled=!!grant&&!(grant.shared_by_user_id===user.id||playlist.created_by===user.id||isSuperAdmin())})}
+  if(!result.error){const map=new Map((result.data||[]).map(x=>[x.shared_with_user_id,x]));accounts.forEach(input=>{const grant=map.get(input.dataset.shareUser);input.checked=!!grant;input.disabled=!!grant&&!(grant.shared_by_user_id===user.id||isSuperAdmin())})}
  }catch(error){status.textContent='Could not save all sharing changes: '+(error.message||error)+'. Review the selected accounts and try again.'}
  finally{button.disabled=false}
 }
