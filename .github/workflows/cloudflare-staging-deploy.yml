@@ -100,6 +100,7 @@ jobs:
         run: |
           set -euo pipefail
           npx --yes wrangler@4.168.0 d1 execute jtnaan-worship-staging --remote --file ../migrations/0003_password_recovery_attempts.sql --config wrangler.staging.toml
+          npx --yes wrangler@4.168.0 d1 execute jtnaan-worship-staging --remote --file ../migrations/0004_service_date_sharing.sql --config wrangler.staging.toml
       - name: Deploy updated staging Worker
         id: deploy
         working-directory: cloudflare-migration/worker
