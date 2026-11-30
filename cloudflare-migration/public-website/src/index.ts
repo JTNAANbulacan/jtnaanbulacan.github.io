@@ -30,6 +30,8 @@ async function adminForToken(env:Env,token:string):Promise<Admin|null>{
     WHERE s.session_hash=? AND s.expires_at>? AND u.deleted_at IS NULL`)
     .bind(hash,new Date().toISOString()).first<any>();
   if(!row)return null;
+  const now=new Date().toISOString(),expiry=new Date(Date.now()+30*86400000).toISOString();
+  await env.DB.prepare("UPDATE admin_sessions SET expires_at=?,last_seen_at=? WHERE session_hash=?").bind(expiry,now,hash).run();
   return {...row,is_owner:Number(row.is_owner)||0,permissions:parseJson(row.permissions,[])};
 }
 function bearer(req:Request){const h=req.headers.get("Authorization")||"";return h.startsWith("Bearer ")?h.slice(7):"";}
@@ -269,10 +271,7 @@ async function handleQuery(req:Request,env:Env,body:any){
     return json({data:rows,error:null},200,env.ALLOWED_ORIGIN);
   }
   if(op==="delete"){
-    if(!admin){
-      const allowed=filters.some((f:any)=>f.column==="collection"&&f.op==="eq"&&["reactions","downloads"].includes(f.value));
-      if(!allowed)return json({data:null,error:{message:"Administrator sign in required."}},401,env.ALLOWED_ORIGIN);
-    }
+    if(!admin)return json({data:null,error:{message:"Administrator sign in required."}},401,env.ALLOWED_ORIGIN);
     const sql="DELETE FROM church_records WHERE 1=1"+filtersSql(filters,params);
     await env.DB.prepare(sql).bind(...params).run();return json({data:null,error:null},200,env.ALLOWED_ORIGIN);
   }
