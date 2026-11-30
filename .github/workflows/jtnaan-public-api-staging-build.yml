@@ -1,0 +1,29 @@
+name: JTNAAN public API staging build
+
+on:
+  push:
+    branches:
+      - migration/jtnaan-public-website-cloudflare
+    paths:
+      - "cloudflare-migration/public-website/**"
+      - ".github/workflows/jtnaan-public-api-staging-build.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "cloudflare-migration/public-website/**"
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare-migration/public-website
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --no-audit --no-fund
+      - name: Bundle Worker without deploying
+        run: npx --yes wrangler@4.169.1 deploy --dry-run --outdir=dist --config wrangler.toml.example
