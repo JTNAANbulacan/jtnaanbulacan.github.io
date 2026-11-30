@@ -304,15 +304,16 @@ async function handleMedia(req:Request,env:Env,key:string){
 export default {
   async fetch(req:Request,env:Env):Promise<Response>{
     const origin=req.headers.get("Origin")||"";
-    if(req.method==="OPTIONS")return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":origin===env.ALLOWED_ORIGIN?origin:"null","Access-Control-Allow-Headers":"authorization, content-type","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Max-Age":"86400","Vary":"Origin"}});
+    if(req.method==="OPTIONS")return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":env.ALLOWED_ORIGIN==="*"?"*":(origin===env.ALLOWED_ORIGIN?origin:"null"),"Access-Control-Allow-Headers":"authorization, content-type","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Max-Age":"86400","Vary":"Origin"}});
     const url=new URL(req.url);
     try{
       if(url.pathname==="/health"&&req.method==="GET"){
-        const db=await env.DB.prepare("SELECT COUNT(*) AS tables_count FROM sqlite_master WHERE type='table'").first<any>();
-        return json({ok:true,service:"jtnaan-public-api-staging",d1_tables:Number(db?.tables_count)||0,r2:"bound"},200,origin===env.ALLOWED_ORIGIN?origin:"*");
+        const db=await env.DB.prepare("SELECT COUNT(*) AS tables_count FROM sqlite_master WHERE type='table' AND name IN ('church_records','admin_accounts','admin_bootstrap_tokens','registrations','auth_users','admin_sessions','rate_limits','migration_metadata')").first<any>();
+        const count=Number(db?.tables_count)||0,ready=count===8;
+        return json({ok:ready,service:"jtnaan-public-api-staging",d1_tables:count,expected_tables:8,r2:"bound",schema_ready:ready},ready?200:503,env.ALLOWED_ORIGIN);
       }
       if(url.pathname.startsWith("/media/")&&req.method==="GET")return handleMedia(req,env,decodeURIComponent(url.pathname.slice(7)));
-      if(origin&&origin!==env.ALLOWED_ORIGIN)return json({error:"Origin not allowed."},403,"null");
+      if(origin&&env.ALLOWED_ORIGIN!=="*"&&origin!==env.ALLOWED_ORIGIN)return json({error:"Origin not allowed."},403,"null");
       if(req.method!=="POST")return json({error:"Method not allowed."},405,env.ALLOWED_ORIGIN);
       if(url.pathname==="/api/action")return handleAction(req,env,await req.json());
       if(url.pathname==="/api/query")return handleQuery(req,env,await req.json());
