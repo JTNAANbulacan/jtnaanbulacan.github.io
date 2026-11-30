@@ -1,0 +1,126 @@
+name: JTNAAN public website — encrypted Supabase backup
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jtnaan-public-supabase-backup
+  cancel-in-progress: false
+
+jobs:
+  encrypted-read-only-backup:
+    name: Export source data and media without modifying Supabase
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+    steps:
+      - name: Check out the isolated migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: migration/jtnaan-public-website-cloudflare
+
+      - name: Validate required backup credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_DB_URL" || { echo "::error::Missing SUPABASE_DB_URL repository secret."; exit 1; }
+          test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo "::error::Missing SUPABASE_SERVICE_ROLE_KEY repository secret."; exit 1; }
+          test -n "$BACKUP_ENCRYPTION_PASSPHRASE" || { echo "::error::Missing BACKUP_ENCRYPTION_PASSPHRASE repository secret."; exit 1; }
+          case "$SUPABASE_DB_URL" in
+            postgresql://*|postgres://*) ;;
+            *) echo "::error::SUPABASE_DB_URL must be the PostgreSQL connection URI copied from the Supabase Connect panel."; exit 1 ;;
+          esac
+          if [ "${#BACKUP_ENCRYPTION_PASSPHRASE}" -lt 24 ]; then
+            echo "::error::Use a backup passphrase of at least 24 characters."; exit 1
+          fi
+
+      - name: Export public schema and data (read-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p backup
+          docker pull postgres:17-alpine
+          docker run --rm --network host -e SUPABASE_DB_URL -e PGSSLMODE=require postgres:17-alpine \
+            sh -lc 'pg_dump --no-owner --no-acl --schema=public "$SUPABASE_DB_URL"' \
+            > backup/public-schema-data.sql
+
+      - name: Export minimal Auth account mapping and Storage metadata (read-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/auth-users.sql <<'SQL'
+          SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'id', id,
+            'email', email,
+            'encrypted_password', encrypted_password,
+            'email_confirmed_at', email_confirmed_at,
+            'last_sign_in_at', last_sign_in_at,
+            'raw_app_meta_data', raw_app_meta_data,
+            'raw_user_meta_data', raw_user_meta_data,
+            'created_at', created_at,
+            'updated_at', updated_at
+          ) ORDER BY created_at), '[]'::jsonb)::text FROM auth.users;
+          SQL
+          cat > /tmp/auth-identities.sql <<'SQL'
+          SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'id', id,
+            'user_id', user_id,
+            'identity_data', identity_data,
+            'provider', provider,
+            'provider_id', provider_id,
+            'last_sign_in_at', last_sign_in_at,
+            'created_at', created_at,
+            'updated_at', updated_at
+          ) ORDER BY created_at), '[]'::jsonb)::text FROM auth.identities;
+          SQL
+          cat > /tmp/storage-buckets.sql <<'SQL'
+          SELECT COALESCE(jsonb_agg(to_jsonb(b) ORDER BY b.name), '[]'::jsonb)::text
+          FROM storage.buckets b;
+          SQL
+          cat > /tmp/storage-objects.sql <<'SQL'
+          SELECT COALESCE(jsonb_agg(to_jsonb(o) ORDER BY o.bucket_id, o.name), '[]'::jsonb)::text
+          FROM storage.objects o;
+          SQL
+          for item in auth-users auth-identities storage-buckets storage-objects; do
+            docker run --rm -i --network host -e SUPABASE_DB_URL -e PGSSLMODE=require postgres:17-alpine \
+              psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -At -f - \
+              < "/tmp/$item.sql" > "backup/$item.json"
+          done
+
+      - name: Download every Storage object and verify SHA-256 checksums
+        run: node cloudflare-migration/public-website/scripts/export-storage.mjs
+
+      - name: Create encrypted archive and verify it can be opened
+        shell: bash
+        run: |
+          set -euo pipefail
+          tar -czf jtnaan-public-supabase-backup.tar.gz -C backup .
+          printf '%s' "$BACKUP_ENCRYPTION_PASSPHRASE" | \
+            gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 \
+            --output jtnaan-public-supabase-backup.tar.gz.gpg \
+            jtnaan-public-supabase-backup.tar.gz
+          printf '%s' "$BACKUP_ENCRYPTION_PASSPHRASE" | \
+            gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --decrypt jtnaan-public-supabase-backup.tar.gz.gpg > /tmp/jtnaan-backup-verify.tar.gz
+          tar -tzf /tmp/jtnaan-backup-verify.tar.gz > /tmp/jtnaan-backup-files.txt
+          test -s /tmp/jtnaan-backup-files.txt
+          sha256sum jtnaan-public-supabase-backup.tar.gz.gpg > jtnaan-public-supabase-backup.tar.gz.gpg.sha256
+          echo "Encrypted backup archive created and integrity-opened successfully."
+          rm -rf backup jtnaan-public-supabase-backup.tar.gz /tmp/jtnaan-backup-verify.tar.gz
+          unset SUPABASE_DB_URL SUPABASE_SERVICE_ROLE_KEY BACKUP_ENCRYPTION_PASSPHRASE
+
+      - name: Upload encrypted backup only
+        uses: actions/upload-artifact@v4
+        with:
+          name: jtnaan-public-supabase-encrypted-backup-${{ github.run_number }}
+          path: |
+            jtnaan-public-supabase-backup.tar.gz.gpg
+            jtnaan-public-supabase-backup.tar.gz.gpg.sha256
+          if-no-files-found: error
+          retention-days: 3
