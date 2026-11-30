@@ -54,7 +54,7 @@ jobs:
                 decodeURIComponent(u.username) === "postgres") {
               u.username = "postgres.sbrnofctchqotcjteqxr";
             }
-            process.stdout.write("SUPABASE_DB_URL=" + u.toString() + "\n");
+            process.stdout.write("BACKUP_DB_URL=" + u.toString() + "\n");
           ' >> "$GITHUB_ENV"
 
       - name: Export public schema and data (read-only)
@@ -63,8 +63,8 @@ jobs:
           set -euo pipefail
           mkdir -p backup
           docker pull postgres:17-alpine
-          docker run --rm --network host -e SUPABASE_DB_URL -e PGSSLMODE=require postgres:17-alpine \
-            sh -lc 'pg_dump --no-owner --no-acl --schema=public "$SUPABASE_DB_URL"' \
+          docker run --rm --network host -e BACKUP_DB_URL -e PGSSLMODE=require postgres:17-alpine \
+            sh -lc 'pg_dump --no-owner --no-acl --schema=public "$BACKUP_DB_URL"' \
             > backup/public-schema-data.sql
 
       - name: Export minimal Auth account mapping and Storage metadata (read-only)
@@ -105,8 +105,8 @@ jobs:
           FROM storage.objects o;
           SQL
           for item in auth-users auth-identities storage-buckets storage-objects; do
-            docker run --rm -i --network host -e SUPABASE_DB_URL -e PGSSLMODE=require postgres:17-alpine \
-              psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -At -f - \
+            docker run --rm -i --network host -e BACKUP_DB_URL -e PGSSLMODE=require postgres:17-alpine \
+              psql "$BACKUP_DB_URL" -X -v ON_ERROR_STOP=1 -At -f - \
               < "/tmp/$item.sql" > "backup/$item.json"
           done
 
