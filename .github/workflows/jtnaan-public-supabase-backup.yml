@@ -46,6 +46,17 @@ jobs:
             echo "::error::Use a backup passphrase of at least 24 characters."; exit 1
           fi
 
+          # Supabase Session Pooler expects the database user to include the project ref.
+          # Normalize only the common bare "postgres" username; never print the URI.
+          node -e '
+            const u = new URL(process.env.SUPABASE_DB_URL);
+            if (u.hostname.endsWith(".pooler.supabase.com") &&
+                decodeURIComponent(u.username) === "postgres") {
+              u.username = "postgres.sbrnofctchqotcjteqxr";
+            }
+            process.stdout.write("SUPABASE_DB_URL=" + u.toString() + "\\n");
+          ' >> "$GITHUB_ENV"
+
       - name: Export public schema and data (read-only)
         shell: bash
         run: |
