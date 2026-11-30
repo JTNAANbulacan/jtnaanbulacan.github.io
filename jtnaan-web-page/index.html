@@ -1698,36 +1698,28 @@ function tabs(){
 
 function openCloudConfigModal(){
   $("#mb").innerHTML = `
-    <h3 style="margin-top:0">☁ Supabase Cloud Database</h3>
-    <p class="mu">Connecting Supabase synchronizes changes across all devices automatically without requiring site redeployments.</p>
-    <div>
-      <label class="mu">Supabase Project URL:</label>
-      <input id="sp_url_input" value="${e(SUPABASE_URL)}" placeholder="https://xyz.supabase.co">
+    <h3 style="margin-top:0">☁ Cloudflare Website Database</h3>
+    <p class="mu">This website is configured to use its dedicated Cloudflare D1, R2, and Worker staging services. No Supabase keys are needed in the browser.</p>
+    <div style="padding:12px;border:1px solid var(--bd);border-radius:10px;overflow-wrap:anywhere">
+      <b>API endpoint</b><br><span class="mu">${e(API_URL)}</span>
     </div>
-    <div style="margin-top:8px">
-      <label class="mu">Supabase Anon Public Key:</label>
-      <input id="sp_key_input" type="password" value="${e(SUPABASE_ANON)}" placeholder="eyJhbGciOi...">
-    </div>
+    <div id="cf_api_status" class="mu" style="margin-top:10px">Connection has not been checked yet.</div>
     <p>
-      <button class="btn gold" onclick="saveCloudConfig()">Connect & Sync Live</button>
-      <button onclick="closeModal()">Cancel</button>
+      <button class="btn gold" onclick="checkCloudflareApi()">Check Connection</button>
+      <button onclick="closeModal()">Close</button>
     </p>
   `;
   $("#modal").style.display = "flex";
 }
-
-async function saveCloudConfig(){
-  const url = $("#sp_url_input").value.trim();
-  const key = $("#sp_key_input").value.trim();
-  if(!url || !key) return alert("Please fill both URL and Key.");
-  SUPABASE_URL = url;
-  SUPABASE_ANON = key;
-  localStorage.setItem("jt_sp_url", url);
-  localStorage.setItem("jt_sp_key", key);
-  initSupabaseClient();
-  await fetchAllFromCloud();
-  closeModal();
-  showSuccessNotification("Supabase Cloud Sync is now active!");
+async function checkCloudflareApi(){
+  const status=$("#cf_api_status");
+  if(status)status.textContent="Checking Cloudflare API...";
+  try{
+    const response=await fetch(API_URL+"/health",{cache:"no-store"});
+    const result=await response.json();
+    if(!response.ok||!result.ok)throw new Error("API health check failed.");
+    if(status)status.textContent="API reachable. D1 tables detected: "+result.d1_tables+". R2 binding: "+result.r2+".";
+  }catch(error){if(status)status.textContent="Cloudflare API is not deployed or is not reachable yet. "+(error.message||"");}
 }
 
 function isAdminMart(){
