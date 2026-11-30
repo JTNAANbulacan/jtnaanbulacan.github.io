@@ -13,7 +13,7 @@ This is an isolated staging migration for the **public church website only**. It
 - Dedicated staging R2: `jtnaan-church-media-staging`.
 - Dedicated staging Worker: `jtnaan-public-api-staging`.
 
-The owner created the dedicated D1 and R2 resources. The D1 ID is configured in `wrangler.toml.example`. No Worker deployment, production cutover, DNS change, Supabase write, or data copy has been performed by this preparation.
+The owner created the dedicated D1 and R2 resources. The D1 ID is configured in `wrangler.toml`. The staging Worker is deployed, the D1 schema is applied, and the staging smoke tests pass. No Supabase writes, source data copy, production cutover, or DNS change has occurred.
 
 ## Supabase source inventory (read-only)
 
@@ -26,7 +26,7 @@ Project `sbrnofctchqotcjteqxr`:
 - `auth.users`: 3 users; all three have bcrypt password hashes, 60 characters, `$2a$10$` prefix. The Worker uses bcryptjs for compatible password verification. Verify the user-to-admin account mapping during import.
 - `auth.identities`: 3 rows.
 - `auth.sessions`: 8 rows and `auth.refresh_tokens`: 81 rows. Do not migrate active sessions or refresh tokens.
-- Storage bucket `church-media`: 27 objects.
+- Storage objects: 28 total — 27 in public bucket `church-media`, 1 in private bucket `jtnaanbulacan-github-io`; a third bucket currently has no objects.
 
 The active `jtnaan-secure` Supabase Edge Function is version 11. It handles login preparation, admin lookup/bootstrap, public registration, prayer-community operations, admin session/permission checks, fund CRUD, admin CRUD, and registration management.
 
@@ -105,12 +105,44 @@ If Cloudflare displays a different `workers.dev` hostname, update `PUBLIC_API_UR
 - [x] Initial D1 schema created and syntax-checked locally (eight expected tables).
 - [x] First Cloudflare Worker API and frontend compatibility adapter committed to the isolated branch.
 - [x] Staging smoke-test script and non-deploying build workflow added.
-- [ ] Apply D1 schema to the remote staging database.
-- [ ] Deploy staging Worker and pass smoke tests.
+- [x] Apply D1 schema to the remote staging database.
+- [x] Deploy staging Worker and pass smoke tests.
 - [ ] Reconcile admin-management UI with the new Worker admin endpoints.
-- [ ] Copy and checksum-verify the 27 media objects.
-- [ ] Export/import and verify records and account mappings.
+- [ ] Run the encrypted read-only Supabase backup workflow and verify its artifact.
+- [ ] Copy and checksum-verify the 28 media objects into staging R2.
+- [ ] Import and verify records and account mappings only after backup validation and security review.
 - [ ] Complete feature-parity and device tests.
 - [ ] Production cutover (requires separate explicit approval).
 
 The branch may be built as a Cloudflare Pages preview if preview branches are enabled. Check the deployment type in Cloudflare Pages before treating any preview as production.
+
+
+## Read-only Supabase backup (prepared; owner activation required)
+
+The source project was inspected through read-only database queries on 2026-11-30. Current inventory:
+
+- `church_records`: 200 rows across 17 collections.
+- `admin_accounts`: 4 rows (1 owner; 3 linked to Auth users).
+- `admin_bootstrap_tokens`: 4 unconsumed tokens.
+- `registrations`: 0 rows.
+- `auth.users`: 3 users; do not export active sessions or refresh tokens.
+- `auth.identities`: 3 identities.
+- Storage: 28 objects across two non-empty buckets.
+
+An encrypted backup workflow is available at `.github/workflows/jtnaan-public-supabase-backup.yml`. It is manually gated by repository variable `ENABLE_SUPABASE_BACKUP=true` and only triggers from the isolated migration branch. It exports the public schema/data, minimal Auth user and identity fields, Storage metadata, and all Storage object bytes; records SHA-256 checksums; encrypts the archive with GPG AES-256; verifies that the encrypted archive can be opened; and uploads only the encrypted archive for three days. It does not write to Supabase, Cloudflare D1/R2, or the live website.
+
+Before enabling it, add these GitHub repository Actions secrets (never put their values in chat or commit them):
+
+1. `SUPABASE_DB_URL`: PostgreSQL connection URI copied from the Supabase Dashboard **Connect** panel for project `sbrnofctchqotcjteqxr` (use the Session pooler URI if direct connectivity is unavailable).
+2. `SUPABASE_SERVICE_ROLE_KEY`: the legacy service-role secret for this same public-website Supabase project; do not use the anon/publishable key.
+3. `BACKUP_ENCRYPTION_PASSPHRASE`: a unique passphrase of at least 24 characters. Keep a separate copy; it is required to decrypt the backup.
+
+Then add repository variable `ENABLE_SUPABASE_BACKUP` with value `true`. Once the owner confirms the secrets and variable are saved, a new commit touching the backup workflow or storage export script on this branch will trigger the export. The backup workflow does not run on pull requests and is not connected to the Worship Team Hub project.
+
+The backup intentionally excludes `auth.sessions`, `auth.refresh_tokens`, and other live session/recovery tokens. It does include the existing bcrypt password hashes and legacy application data inside the encrypted archive so account continuity can be evaluated. Keep the artifact and passphrase private.
+
+## Security findings to resolve before any data import
+
+Read-only inspection found that the legacy `church_records` data includes a `password` field in the `admins` collection and an `accessToken` field in the `settings` collection. Their values were not retrieved or displayed. These fields must be treated as credentials. In particular, the Worker currently excludes `funds`, `admins`, `activity`, `notifications`, and `prayers` from public reads, but does not exclude `settings`; therefore, do not import records or connect the public frontend to populated staging data until the settings response is sanitized and the smoke tests explicitly prove that no access token can be returned publicly. Rotate any exposed legacy credentials before production cutover.
+
+No active Supabase source data has been copied into D1 or R2. The source project remains unchanged and must stay active until the replacement passes feature and security tests.
