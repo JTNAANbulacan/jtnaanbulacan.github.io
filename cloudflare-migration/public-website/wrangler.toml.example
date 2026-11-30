@@ -12,5 +12,5 @@ binding = "MEDIA"
 bucket_name = "jtnaan-church-media-staging"
 
 [vars]
-ALLOWED_ORIGIN = "https://jtnaanbulacan.github.io"
+ALLOWED_ORIGIN = "*"
 PUBLIC_API_URL = "https://jtnaan-public-api-staging.raldmcihomes01.workers.dev"
