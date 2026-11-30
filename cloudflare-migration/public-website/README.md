@@ -1,65 +1,75 @@
-# JTNAAN Public Website — Cloudflare Migration Preparation
+# JTNAAN Public Website — Cloudflare migration
 
-Status: isolated preparation only. This branch is not deployed to GitHub Pages or Cloudflare.
+## Cloudflare account inventory (user-confirmed, 2026-11-30)
 
-## Source systems verified read-only
+The public website and Worship Team Hub share Cloudflare account `12ebc4b7a4d60a9e2f1c6076c9cf6975`.
 
-- Website: `/jtnaan-web-page/index.html` (single-page application, approximately 301 KB).
-- GitHub Pages entry point redirects to `/jtnaan-web-page/`.
-- Supabase project: `sbrnofctchqotcjteqxr` (active/healthy).
-- Backend: Supabase Edge Function `jtnaan-secure`, active version 11.
-- Supabase database includes:
-  - `public.church_records`: 200 rows, primary key (`collection`, `id`), JSONB payload.
-  - `public.admin_accounts`: 4 rows.
-  - `public.admin_bootstrap_tokens`: 4 rows.
-  - `public.registrations`: 0 rows at the time of inspection.
-  - `auth.users`: 3 users at the time of inspection.
-- Supabase Storage bucket `church-media`: latest read-only inventory found 27 objects.
-- Website code currently references the Supabase project URL and public publishable key. No service-role key was found in the frontend excerpt inspected.
+Existing resources reported by the account owner:
+- Pages: `jtnaanbulacan-github-io` (GitHub-connected to `JTNAANbulacan/jtnaanbulacan.github.io`).
+- Workers: `jtnaanbulacan-github-web`, `jtnaan-bulacan-io`.
+- D1: `jtnaan-worship-production`, `jtnaan-worship-staging`.
+- R2: `jtnaan-media-production`, `jtnaan-media-staging`.
 
-## Frontend dependencies found
+The two D1 databases and two R2 buckets are Worship Team Hub resources. Do not reuse them for the public website. Preserve the existing Pages project and its GitHub connection.
 
-The website uses Supabase JS v2 for:
-- `church_records` reads, inserts, updates, upserts and deletes.
-- Realtime Postgres change notifications on `church_records`.
-- Storage uploads and public URL generation for `church-media`.
+## Correct Supabase source identification
 
-The page also has a server-side secure workflow through `jtnaan-secure` for:
-- Admin login preparation and username lookup.
-- Admin bootstrap.
-- Public registration and registration statistics.
-- Public prayer listing, submission and prayer reactions.
-- Authenticated admin session checks.
-- Prayer administration and status changes.
-- Fund creation/deletion.
-- Admin creation, listing, editing and deletion.
-- Registration listing and status updates.
+Read-only Supabase project listing and schema inspection resolved the project identity:
+- `sbrnofctchqotcjteqxr` — `JTNAANbulacan's Project`: public website backend. Its public website frontend URL and active `jtnaan-secure` function both point to this project.
+- `uykbhdbtyghdnfhgpctv` — `JTNAAN Public Web`: Worship Team Hub backend. Do not migrate this project as part of the public website task.
 
-The complete deployed Edge Function source must be translated and tested before cutover; the list above is an inventory, not a replacement implementation.
+## Public website source inventory (read-only)
 
-## Target architecture (separate from Worship Team Hub)
+Supabase project `sbrnofctchqotcjteqxr`:
+- `public.church_records`: 200 rows; columns `collection`, `id`, `data` (JSONB), `updated_at`; primary key (`collection`, `id`).
+- `public.admin_accounts`: 4 rows.
+- `public.admin_bootstrap_tokens`: 4 rows.
+- `public.registrations`: 0 rows.
+- `auth.users`: 3 users.
+- `auth.identities`: 3 rows.
+- `auth.sessions`: 8 rows and `auth.refresh_tokens`: 81 rows. Do not migrate active sessions or refresh tokens.
+- Latest Storage inventory: `church-media` bucket contains 27 objects.
 
-- A dedicated D1 database for public website records and admin/auth metadata.
-- A dedicated Worker API for data access, authentication, authorization and secure admin actions.
-- A dedicated R2 bucket for `church-media` objects, retaining existing object paths and content types.
-- A tested realtime mechanism for website updates (polling or Durable Objects/WebSocket as justified by the actual UI requirements).
-- GitHub Pages may continue hosting the existing frontend during backend migration.
+The active `jtnaan-secure` Edge Function is version 11. It handles admin login preparation, admin lookup, bootstrap, registration, prayer community, admin sessions/permissions, fund CRUD, admin CRUD, and registration management.
 
-Do not reuse the Worship Team Hub D1 database or R2 bucket for the public website. Both applications may live in the same Cloudflare account while retaining separate data resources and Worker bindings.
+The frontend uses Supabase JS for direct `church_records` reads/writes, Realtime notifications, and Storage upload/public URLs. Replacing only the Edge Function URL is insufficient. Frontend data/auth/realtime/storage calls need a compatibility layer or deliberate endpoint refactor.
 
-## Migration safeguards
+## Dedicated public website staging resources (proposed; not yet created)
 
-1. Keep the existing Supabase project, Auth users, database, Edge Function and Storage bucket intact.
-2. Export and verify a complete source backup before copying any records or media.
-3. Preserve admin identities and permissions; do not assume existing password hashes are compatible until tested.
-4. Translate Postgres/JSONB behavior to D1/SQLite deliberately and test all CRUD paths.
-5. Migrate R2 media with object-path and checksum verification.
-6. Keep the website on Supabase until staging parity and acceptance tests pass.
-7. No production Worker deployment, DNS/Pages changes, Supabase writes, source-data deletion or production cutover during this preparation.
+- D1: `jtnaan-public-staging`
+- R2: `jtnaan-church-media-staging`
+- Worker: `jtnaan-public-api-staging`
+
+Proposed production names, only after staging parity and explicit approval:
+- D1: `jtnaan-public-production`
+- R2: `jtnaan-church-media-production`
+- Worker: `jtnaan-public-api`
+
+These names are proposals, not resources confirmed to exist.
+
+## Prepared files
+
+- `d1-schema.sql`: initial isolated D1 schema for church records, admin metadata, bootstrap tokens, registrations, minimal auth-user metadata, server-side sessions, rate limits, and migration metadata.
+- `wrangler.toml.example`: staging-only Worker configuration template. It intentionally contains a D1 placeholder; do not deploy until a dedicated staging D1 database exists and its real ID is bound. Store secrets with Cloudflare secrets, never in Git.
+
+## Non-negotiable migration safeguards
+
+1. No changes to Worship Team Hub Workers, D1 databases, R2 buckets, or Supabase project `uykbhdbtyghdnfhgpctv`.
+2. Keep public website Supabase project `sbrnofctchqotcjteqxr` active and unchanged until cutover is explicitly approved.
+3. Export and verify a full source backup before copying records or media.
+4. Never put service-role keys, database URLs, passwords, password hashes, bootstrap tokens, or signing secrets in GitHub.
+5. Preserve admin identities and permission assignments. Prove password-hash compatibility in staging; otherwise design a secure password-reset/activation process before cutover.
+6. Do not migrate live Supabase sessions/refresh tokens.
+7. Translate Postgres JSONB and query behavior to SQLite carefully, including JSON path filtering, uniqueness, sorting, and atomic updates.
+8. Migrate R2 objects with path, byte-size, MIME-type, and checksum verification.
+9. Reproduce and test realtime behavior before cutover.
+10. No production deploy, DNS/Pages setting change, Supabase write, or deletion is part of this preparation.
 
 ## Current status
 
-- Read-only source inspection completed for the main website file, database table definitions/counts and deployed `jtnaan-secure` function.
-- An isolated Git branch was created from `main`.
-- No application source files, Supabase data, Cloudflare resources or live deployment have been modified.
-- Cloudflare account resources cannot yet be inventoried from the connected tools; the account owner must inspect the dashboard or provide a secure authorized Cloudflare deployment workflow. Never share API tokens or passwords in chat.
+- Read-only inspection completed for website source, public/auth table structures and counts, active Edge Function metadata/source, and Cloudflare resource names supplied by the owner.
+- Correct Supabase project mapping confirmed: `sbrnofctchqotcjteqxr` is public website; `uykbhdbtyghdnfhgpctv` is Worship Team Hub.
+- Initial isolated D1 schema and staging Worker config template are prepared in this branch.
+- No Cloudflare resource was created or modified by this work.
+- No Supabase data or production website source was modified.
+- The branch may be built as a Cloudflare Pages preview if the Pages project is configured to build preview branches; check deployment type before treating it as a production deployment.
