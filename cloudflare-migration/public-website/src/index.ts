@@ -4,7 +4,7 @@ interface Env {
   DB: D1Database;
   MEDIA: R2Bucket;
   ALLOWED_ORIGIN: string;
-  PUBLIC_SITE_URL: string;
+  PUBLIC_API_URL: string;
 }
 
 type Admin = { admin_id:string; username:string; display_name:string; is_owner:number; permissions:string[]; auth_user_id:string|null };
@@ -241,7 +241,7 @@ async function handleQuery(req:Request,env:Env,body:any){
   const op=clean(body.op,20),filters=Array.isArray(body.filters)?body.filters:[],params:any[]=[];
   if(op==="select"){
     let sql="SELECT collection,id,data,updated_at FROM church_records WHERE 1=1"+filtersSql(filters,params);
-    if(!admin){sql+=" AND collection NOT IN ("+[...publicReadExcluded].map(()=>"?").join(",")+")";params.push(...publicReadExcluded);}
+    if(!admin){sql+=" AND collection NOT IN ("+[...publicReadExcluded].map(()=>"?").join(",")+") AND NOT (collection='settings' AND id='fb_sync')";params.push(...publicReadExcluded);}
     if(body.order?.column==="updated_at")sql+=" ORDER BY updated_at "+(body.order.ascending?"ASC":"DESC");
     else sql+=" ORDER BY collection ASC,id ASC";
     sql+=" LIMIT ?";params.push(Math.min(Math.max(Number(body.limit)||5000,1),10000));
@@ -286,7 +286,7 @@ async function handleUpload(req:Request,env:Env){
   const ext=(file.name.split(".").pop()||"bin").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,8)||"bin";
   const key=(folder||"uploads")+"/"+Date.now()+"_"+randomToken().slice(0,8)+"."+ext;
   await env.MEDIA.put(key,file.stream(),{httpMetadata:{contentType:file.type||"application/octet-stream",cacheControl:"public, max-age=31536000, immutable"},customMetadata:{originalName:file.name.slice(0,200)}});
-  return json({ok:true,key,publicUrl:env.PUBLIC_SITE_URL+"/media/"+key},200,env.ALLOWED_ORIGIN);
+  return json({ok:true,key,publicUrl:env.PUBLIC_API_URL+"/media/"+key},200,env.ALLOWED_ORIGIN);
 }
 async function handleMedia(req:Request,env:Env,key:string){
   const obj=await env.MEDIA.get(key);if(!obj)return text("Not found",404,{"Cache-Control":"no-store"});
