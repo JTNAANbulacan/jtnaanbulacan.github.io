@@ -281,10 +281,13 @@ async function handleQuery(req:Request,env:Env,body:any){
 
 async function handleUpload(req:Request,env:Env){
   const admin=await adminForToken(env,bearer(req));if(!admin)return json({error:"Sign in required."},401,env.ALLOWED_ORIGIN);
-  const form=await req.formData(),file=form.get("file"),folder=clean(form.get("folder"),60).replace(/[^a-zA-Z0-9_-]/g,"");
+  const form=await req.formData(),file=form.get("file"),requestedKey=clean(form.get("key"),240);
+  const folder=clean(form.get("folder"),60).replace(/[^a-zA-Z0-9_-]/g,"");
   if(!(file instanceof File)||!file.size||file.size>40*1024*1024)return json({error:"Choose a file up to 40 MB."},400,env.ALLOWED_ORIGIN);
   const ext=(file.name.split(".").pop()||"bin").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,8)||"bin";
-  const key=(folder||"uploads")+"/"+Date.now()+"_"+randomToken().slice(0,8)+"."+ext;
+  const safeKey=requestedKey.split("/").filter(Boolean).map((part:string)=>part.replace(/[^a-zA-Z0-9_.-]/g,"")).join("/");
+  if(requestedKey&&(!safeKey||safeKey.includes("..")||safeKey.startsWith("/")))return json({error:"Invalid media path."},400,env.ALLOWED_ORIGIN);
+  const key=safeKey||(folder||"uploads")+"/"+Date.now()+"_"+randomToken().slice(0,8)+"."+ext;
   await env.MEDIA.put(key,file.stream(),{httpMetadata:{contentType:file.type||"application/octet-stream",cacheControl:"public, max-age=31536000, immutable"},customMetadata:{originalName:file.name.slice(0,200)}});
   return json({ok:true,key,publicUrl:env.PUBLIC_API_URL+"/media/"+key},200,env.ALLOWED_ORIGIN);
 }
