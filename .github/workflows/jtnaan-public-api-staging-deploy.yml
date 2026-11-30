@@ -58,15 +58,15 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Validate Worker bundle without deploying
-        run: npx --yes wrangler@4.169.1 deploy --dry-run --outdir=dist --config wrangler.toml.example
+        run: npx --yes wrangler@4.169.1 deploy --dry-run --outdir=dist --config wrangler.toml
 
       - name: Apply idempotent schema to the dedicated staging D1
-        run: npx --yes wrangler@4.169.1 d1 execute jtnaan-public-staging --remote --file=d1-schema.sql --config wrangler.toml.example
+        run: npx --yes wrangler@4.169.1 d1 execute jtnaan-public-staging --remote --file=d1-schema.sql --config wrangler.toml
 
       - name: Deploy only the staging Worker
         run: >-
           npx --yes wrangler@4.169.1 deploy
-          --config wrangler.toml.example
+          --config wrangler.toml
           --var "ALLOWED_ORIGIN:$STAGING_ALLOWED_ORIGIN"
           --var "PUBLIC_API_URL:$API_BASE"
           --message "JTNAAN public website staging deployment"
