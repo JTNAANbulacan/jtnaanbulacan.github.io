@@ -54,7 +54,7 @@ jobs:
                 decodeURIComponent(u.username) === "postgres") {
               u.username = "postgres.sbrnofctchqotcjteqxr";
             }
-            process.stdout.write("SUPABASE_DB_URL=" + u.toString() + "\\n");
+            process.stdout.write("SUPABASE_DB_URL=" + u.toString() + "\n");
           ' >> "$GITHUB_ENV"
 
       - name: Export public schema and data (read-only)
