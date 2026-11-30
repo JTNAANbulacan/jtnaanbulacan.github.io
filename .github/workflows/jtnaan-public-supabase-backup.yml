@@ -2,6 +2,12 @@ name: JTNAAN public website — encrypted Supabase backup
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - migration/jtnaan-public-website-cloudflare
+    paths:
+      - ".github/workflows/jtnaan-public-supabase-backup.yml"
+      - "cloudflare-migration/public-website/scripts/export-storage.mjs"
 
 permissions:
   contents: read
@@ -12,6 +18,7 @@ concurrency:
 
 jobs:
   encrypted-read-only-backup:
+    if: ${{ vars.ENABLE_SUPABASE_BACKUP == 'true' }}
     name: Export source data and media without modifying Supabase
     runs-on: ubuntu-latest
     env:
