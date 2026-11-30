@@ -259,12 +259,17 @@ async function handleQuery(req:Request,env:Env,body:any){
     for(const r of rows){
       const collection=clean(r.collection,80),id=clean(r.id,160);
       if(!collection||!id)return json({data:null,error:{message:"Record collection and id are required."}},400,env.ALLOWED_ORIGIN);
-      const publicAllowed=op==="insert"&&publicWriteCollections.has(collection);
+      const publicAllowed=!admin&&publicWriteCollections.has(collection);
       if(!admin&&!publicAllowed)return json({data:null,error:{message:"Administrator sign in required."}},401,env.ALLOWED_ORIGIN);
       const data=JSON.stringify(r.data??{}),updated=clean(r.updated_at||new Date().toISOString(),40);
-      const stmt=op==="upsert"
-        ?env.DB.prepare("INSERT INTO church_records(collection,id,data,updated_at) VALUES(?,?,?,?) ON CONFLICT(collection,id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at").bind(collection,id,data,updated)
-        :env.DB.prepare("INSERT INTO church_records(collection,id,data,updated_at) VALUES(?,?,?,?)").bind(collection,id,data,updated);
+      let stmt:D1PreparedStatement;
+      if(!admin&&op==="upsert"&&!["reactions","downloads"].includes(collection)){
+        stmt=env.DB.prepare("INSERT OR IGNORE INTO church_records(collection,id,data,updated_at) VALUES(?,?,?,?)").bind(collection,id,data,updated);
+      }else if(op==="upsert"){
+        stmt=env.DB.prepare("INSERT INTO church_records(collection,id,data,updated_at) VALUES(?,?,?,?) ON CONFLICT(collection,id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at").bind(collection,id,data,updated);
+      }else{
+        stmt=env.DB.prepare("INSERT INTO church_records(collection,id,data,updated_at) VALUES(?,?,?,?)").bind(collection,id,data,updated);
+      }
       statements.push(stmt);
     }
     try{await env.DB.batch(statements);}catch(e:any){return json({data:null,error:{message:"Record write failed.",detail:String(e?.message||"")}},400,env.ALLOWED_ORIGIN);}
