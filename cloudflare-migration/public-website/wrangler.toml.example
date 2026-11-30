@@ -5,7 +5,7 @@ compatibility_date = "2026-11-30"
 [[d1_databases]]
 binding = "DB"
 database_name = "jtnaan-public-staging"
-database_id = "CREATE_STAGING_D1_FIRST"
+database_id = "b16933bb-cf43-45f2-9c7a-c5d0122fb7ba"
 
 [[r2_buckets]]
 binding = "MEDIA"
