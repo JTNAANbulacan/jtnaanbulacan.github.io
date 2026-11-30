@@ -1,13 +1,20 @@
 const base=(process.env.API_BASE||"").replace(/\/$/,"");
 if(!base)throw new Error("Set API_BASE to the deployed staging Worker URL.");
 const check=(condition,message)=>{if(!condition)throw new Error(message);};
+async function readJson(response,label){
+  const body=await response.text();
+  try{return JSON.parse(body);}catch{
+    throw new Error(label+" returned non-JSON HTTP "+response.status+" ("+(response.headers.get("content-type")||"no content-type")+"): "+body.slice(0,500));
+  }
+}
+
 const healthResponse=await fetch(base+"/health",{cache:"no-store"});
-const health=await healthResponse.json();
+const health=await readJson(healthResponse,"Health endpoint");
 check(healthResponse.ok&&health.ok,"D1 schema is not ready: "+JSON.stringify(health));
 check(health.d1_tables===8,"Expected 8 D1 tables, found "+health.d1_tables);
 
 const publicRead=await fetch(base+"/api/query",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({table:"church_records",op:"select",filters:[],limit:20})});
-const publicResult=await publicRead.json();
+const publicResult=await readJson(publicRead,"Public record read");
 check(publicRead.ok&&!publicResult.error&&Array.isArray(publicResult.data),"Public record read failed.");
 check(!publicResult.data.some(r=>["funds","admins","activity","notifications","prayers"].includes(r.collection)),"Public read leaked a restricted collection.");
 
