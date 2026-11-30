@@ -22,8 +22,8 @@ jobs:
     name: Export source data and media without modifying Supabase
     runs-on: ubuntu-latest
     env:
-      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_DB_URL: ${{ secrets.JTNAAN_PUBLIC_SUPABASE_DB_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.JTNAAN_PUBLIC_SUPABASE_SERVICE_ROLE_KEY }}
       BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
     steps:
       - name: Check out the isolated migration branch
@@ -35,12 +35,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$SUPABASE_DB_URL" || { echo "::error::Missing SUPABASE_DB_URL repository secret."; exit 1; }
-          test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo "::error::Missing SUPABASE_SERVICE_ROLE_KEY repository secret."; exit 1; }
+          test -n "$SUPABASE_DB_URL" || { echo "::error::Missing JTNAAN_PUBLIC_SUPABASE_DB_URL repository secret."; exit 1; }
+          test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo "::error::Missing JTNAAN_PUBLIC_SUPABASE_SERVICE_ROLE_KEY repository secret."; exit 1; }
           test -n "$BACKUP_ENCRYPTION_PASSPHRASE" || { echo "::error::Missing BACKUP_ENCRYPTION_PASSPHRASE repository secret."; exit 1; }
           case "$SUPABASE_DB_URL" in
             postgresql://*|postgres://*) ;;
-            *) echo "::error::SUPABASE_DB_URL must be the PostgreSQL connection URI copied from the Supabase Connect panel."; exit 1 ;;
+            *) echo "::error::JTNAAN_PUBLIC_SUPABASE_DB_URL must be the PostgreSQL connection URI copied from the public website Supabase Connect panel."; exit 1 ;;
           esac
           if [ "${#BACKUP_ENCRYPTION_PASSPHRASE}" -lt 24 ]; then
             echo "::error::Use a backup passphrase of at least 24 characters."; exit 1
