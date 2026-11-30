@@ -142,3 +142,4 @@ jobs:
             jtnaan-public-supabase-backup.tar.gz.gpg.sha256
           if-no-files-found: error
           retention-days: 3
+# Retry trigger: re-run the read-only encrypted source export after pooler username normalization.
