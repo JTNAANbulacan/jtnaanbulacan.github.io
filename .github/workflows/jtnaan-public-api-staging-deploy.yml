@@ -1,0 +1,76 @@
+name: JTNAAN public website Cloudflare staging deploy
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - migration/jtnaan-public-website-cloudflare
+    paths:
+      - "cloudflare-migration/public-website/**"
+      - ".github/workflows/jtnaan-public-api-staging-deploy.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jtnaan-public-api-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy-staging:
+    name: Apply staging schema, deploy staging Worker, and smoke-test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare-migration/public-website
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      STAGING_ALLOWED_ORIGIN: ${{ vars.CLOUDFLARE_STAGING_ALLOWED_ORIGIN }}
+      API_BASE: https://jtnaan-public-api-staging.raldmcihomes01.workers.dev
+
+    steps:
+      - name: Check out the migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate staging-only credentials and origin
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Add the CLOUDFLARE_API_TOKEN repository secret."; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Add the CLOUDFLARE_ACCOUNT_ID repository secret."; exit 1; }
+          test -n "$STAGING_ALLOWED_ORIGIN" || { echo "::error::Add the CLOUDFLARE_STAGING_ALLOWED_ORIGIN repository variable with the exact staging website origin (https://...)."; exit 1; }
+          case "$STAGING_ALLOWED_ORIGIN" in
+            https://*) ;;
+            *) echo "::error::The staging origin must begin with https://."; exit 1 ;;
+          esac
+          if [ "$STAGING_ALLOWED_ORIGIN" = "*" ]; then
+            echo "::error::Wildcard CORS is not allowed for staging."; exit 1
+          fi
+
+      - name: Install Worker dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Validate Worker bundle without deploying
+        run: npx --yes wrangler@4.169.1 deploy --dry-run --outdir=dist --config wrangler.toml.example
+
+      - name: Apply idempotent schema to the dedicated staging D1
+        run: npx --yes wrangler@4.169.1 d1 execute jtnaan-public-staging --remote --file=d1-schema.sql --config wrangler.toml.example
+
+      - name: Deploy only the staging Worker
+        run: >-
+          npx --yes wrangler@4.169.1 deploy
+          --config wrangler.toml.example
+          --var "ALLOWED_ORIGIN:$STAGING_ALLOWED_ORIGIN"
+          --var "PUBLIC_API_URL:$API_BASE"
+          --message "JTNAAN public website staging deployment"
+
+      - name: Run staging API smoke tests
+        run: node tests/smoke.mjs
