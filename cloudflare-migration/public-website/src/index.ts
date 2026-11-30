@@ -249,6 +249,25 @@ async function handleQuery(req:Request,env:Env,body:any){
     sql+=" LIMIT ?";params.push(Math.min(Math.max(Number(body.limit)||5000,1),10000));
     const {results=[]}=await env.DB.prepare(sql).bind(...params).all<any>();
     const data=results.map(rowData);
+    // Public settings may contain legacy integration credentials. Never return
+    // credential-like fields to unauthenticated clients, including nested objects.
+    const stripPublicSecrets=(value:any):any=>{
+      if(Array.isArray(value))return value.map(stripPublicSecrets);
+      if(value&&typeof value==="object"){
+        const safe:any={};
+        for(const [key,item] of Object.entries(value)){
+          if(/password|access.?token|refresh.?token|secret|api.?key|service.?role|private.?key/i.test(key))continue;
+          safe[key]=stripPublicSecrets(item);
+        }
+        return safe;
+      }
+      return value;
+    };
+    if(!admin){
+      for(const row of data){
+        if(row.collection==="settings")row.data=stripPublicSecrets(row.data);
+      }
+    }
     if(body.single==="maybe")return json({data:data[0]||null,error:null},200,env.ALLOWED_ORIGIN);
     if(body.single==="one")return data.length===1?json({data:data[0],error:null},200,env.ALLOWED_ORIGIN):json({data:null,error:{message:"Expected one row."}},406,env.ALLOWED_ORIGIN);
     return json({data,error:null},200,env.ALLOWED_ORIGIN);
