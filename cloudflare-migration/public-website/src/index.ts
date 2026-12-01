@@ -5,6 +5,7 @@ interface Env {
   MEDIA: R2Bucket;
   ALLOWED_ORIGIN: string;
   PUBLIC_API_URL: string;
+  ASSETS: Fetcher;
 }
 
 type Admin = { admin_id:string; username:string; display_name:string; is_owner:number; permissions:string[]; auth_user_id:string|null };
@@ -418,6 +419,7 @@ export default {
       if(url.pathname==="/api/action")return handleAction(req,env,await req.json());
       if(url.pathname==="/api/query")return handleQuery(req,env,await req.json());
       if(url.pathname==="/api/storage/upload")return handleUpload(req,env);
+      if(req.method==="GET"||req.method==="HEAD")return env.ASSETS.fetch(req);
       return json({error:"Not found."},404,env.ALLOWED_ORIGIN);
     }catch(e:any){
       console.error("JTNAAN public API error",e);
