@@ -34,3 +34,5 @@ jobs:
         run: npx --yes wrangler@4.169.1 deploy --dry-run --outdir=dist --config wrangler.toml
       - name: Parse all inline scripts in the staging frontend
         run: node scripts/check-frontend-syntax.mjs
+      - name: Validate migration utility scripts
+        run: node --check scripts/import-to-d1.mjs && node --check scripts/import-storage-to-r2.mjs && node --check scripts/export-storage.mjs
