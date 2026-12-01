@@ -60,7 +60,7 @@ function recordPermission(collection:string,data:any={},id=""):string{
     members:"members",attendance:"attendance",funds:"funds",social:"social",fbposts:"social",
     ministries:"ministries",events:"events",gallery:"gallery",prayers:"prayers",
     prayer_community:"prayers",prayer_actions:"prayers",support:"support",donate:"support",
-    comments:"social",reactions:"social",downloads:"dashboard"
+    comments:"social",reactions:"social",downloads:"dashboard",activity:"dashboard"
   };
   return map[actual]||"__owner__";
 }
