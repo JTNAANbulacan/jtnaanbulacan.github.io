@@ -108,9 +108,9 @@ If Cloudflare displays a different `workers.dev` hostname, update `PUBLIC_API_UR
 - [x] Apply D1 schema to the remote staging database.
 - [x] Deploy staging Worker and pass smoke tests.
 - [x] Reconcile admin-management UI with protected Worker admin endpoints; generic API reads/writes cannot expose or modify legacy `admins` records.
-- [ ] Run the encrypted read-only Supabase backup workflow and verify its artifact.
+- [x] Create and verify an encrypted database/account export artifact before importing to D1 (run 46549562200; the artifact excludes media bytes).
 - [ ] Copy and checksum-verify the 28 media objects into staging R2.
-- [ ] Import and verify records and account mappings only after backup validation and security review.
+- [x] Import and verify 200 records, 4 admin accounts, 4 bootstrap-token hashes, and 3 Auth users into staging D1 after backup validation.
 - [ ] Complete feature-parity and device tests.
 - [ ] Production cutover (requires separate explicit approval).
 
@@ -143,7 +143,7 @@ The backup intentionally excludes `auth.sessions`, `auth.refresh_tokens`, and ot
 
 ## Security findings to resolve before any data import
 
-Read-only inspection found that the legacy `church_records` data includes a `password` field in the `admins` collection and an `accessToken` field in the `settings` collection. Their values were not retrieved or displayed. These fields must be treated as credentials. In particular, the Worker currently excludes `funds`, `admins`, `activity`, `notifications`, and `prayers` from public reads, but does not exclude `settings`; therefore, do not import records or connect the public frontend to populated staging data until the settings response is sanitized and the smoke tests explicitly prove that no access token can be returned publicly. Rotate any exposed legacy credentials before production cutover.
+Read-only inspection found a legacy `password` field in the `admins` collection and an `accessToken` field in `settings`; their values were not retrieved or displayed. The staging Worker now excludes `admins` from the generic record API for every role, rejects generic writes/deletes to that collection, and recursively strips credential-like fields from public `settings` responses. Post-import smoke tests check these restrictions. Keep the legacy admin records private in D1 and rotate any exposed legacy credentials before production cutover.
 
 No active Supabase source data has been copied into D1 or R2. The source project remains unchanged and must stay active until the replacement passes feature and security tests.
 
