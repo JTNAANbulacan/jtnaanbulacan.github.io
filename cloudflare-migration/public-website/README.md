@@ -146,3 +146,26 @@ The backup intentionally excludes `auth.sessions`, `auth.refresh_tokens`, and ot
 Read-only inspection found that the legacy `church_records` data includes a `password` field in the `admins` collection and an `accessToken` field in the `settings` collection. Their values were not retrieved or displayed. These fields must be treated as credentials. In particular, the Worker currently excludes `funds`, `admins`, `activity`, `notifications`, and `prayers` from public reads, but does not exclude `settings`; therefore, do not import records or connect the public frontend to populated staging data until the settings response is sanitized and the smoke tests explicitly prove that no access token can be returned publicly. Rotate any exposed legacy credentials before production cutover.
 
 No active Supabase source data has been copied into D1 or R2. The source project remains unchanged and must stay active until the replacement passes feature and security tests.
+
+
+## One-time source export and Cloudflare D1 staging import
+
+The workflow `.github/workflows/jtnaan-public-cloudflare-data-migration.yml` performs a **read-only source export** and imports the exported records into the dedicated staging D1 database. Supabase is used only as a one-time legacy data source for this transfer; the website runtime is Cloudflare Worker + D1 + R2.
+
+Before enabling the workflow, verify these GitHub Actions secrets already exist and are scoped to the public-website migration only:
+
+- `JTNAAN_PUBLIC_SUPABASE_DB_URL`: read-only migration connection URI for legacy project `sbrnofctchqotcjteqxr` (used only to read/export source data).
+- `BACKUP_ENCRYPTION_PASSPHRASE`: private backup passphrase (24+ characters).
+- `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`: Cloudflare token authorized for the dedicated staging D1.
+
+Set repository Actions variable `ENABLE_CLOUDFLARE_STAGING_IMPORT=true` to enable the gated job. The workflow exports the 200-record collection table (current inventory), admin account metadata, bootstrap-token hashes, minimal Auth user fields/password hashes, and registrations. It creates and verifies an encrypted backup artifact **before** writing to D1, then imports into `jtnaan-public-staging` and reports table counts. It does not write to the legacy source, production Pages, DNS, or any Worship Team Hub resource.
+
+The import is an upsert into the empty/dedicated staging database; it does not delete source records. Do not enable this workflow with credentials for the Worship Team Hub project. Review the exported/imported row counts and verify admin account mapping before proceeding.
+
+### Media migration remains a separate stage
+
+The source currently has 28 Storage objects. The prior export attempt received HTTP 402 from the legacy Storage endpoint, so this workflow deliberately does not pretend those files are copied. Keep the old site’s current media URLs until every object is copied to `jtnaan-church-media-staging` and verified by object key, MIME type, byte size, and SHA-256. The frontend must not be switched to R2 media URLs until that verification passes.
+
+### Runtime retirement of the legacy service
+
+The staging frontend adapter points database/auth calls at the Cloudflare Worker, but several legacy hard-coded image URLs and old-named helper functions still need a complete audit. Before cutover, replace all remaining legacy Storage URLs and confirm there are no network requests to the legacy service in browser developer tools. Push/poll sync, admin-management parity, permissions, and every public/admin feature must be tested against imported staging data.
