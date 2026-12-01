@@ -19,4 +19,4 @@ SERVICE_NAME = "jtnaan-public-api-production"
 [assets]
 directory = "production-assets"
 binding = "ASSETS"
-run_worker_first = true
+run_worker_first = ["/health", "/api/*", "/media/*"]
