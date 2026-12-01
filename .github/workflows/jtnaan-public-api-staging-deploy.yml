@@ -60,7 +60,7 @@ jobs:
           set -euo pipefail
           rm -rf cloudflare-migration/public-website/staging-assets
           mkdir -p cloudflare-migration/public-website/staging-assets
-          cp -a jtnaan-web-page/. cloudflare-migration/public-website/staging-assets/
+          cp -a ../../jtnaan-web-page/. staging-assets/
       - name: Install Worker dependencies
         run: npm install --no-audit --no-fund
 
