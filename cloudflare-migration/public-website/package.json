@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "npx --yes wrangler@4.169.1 dev",
-    "deploy": "npx --yes wrangler@4.169.1 deploy"
+    "deploy": "npx --yes wrangler@4.169.1 deploy",
+    "import:r2": "node scripts/import-storage-to-r2.mjs"
   },
   "dependencies": {
     "bcryptjs": "3.0.3"
