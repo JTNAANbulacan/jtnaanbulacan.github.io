@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdir, readFile, stat } from "node:fs/promises";
-import { dirname, resolve, sep } from "node:path";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { resolve, sep } from "node:path";
 
 const bucketName = "jtnaan-church-media-staging";
 const manifestPath = "backup/storage_manifest.json";
