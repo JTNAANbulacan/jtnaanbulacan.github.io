@@ -49,6 +49,22 @@ async function adminForToken(env:Env,token:string):Promise<Admin|null>{
 }
 function bearer(req:Request){const h=req.headers.get("Authorization")||"";return h.startsWith("Bearer ")?h.slice(7):"";}
 function adminCan(a:Admin|null,permission:string){return !!a&&(!!a.is_owner||a.permissions.includes(permission));}
+function recordPermission(collection:string,data:any={},id=""):string{
+  const actual=collection==="comments"&&data?._realCollection?clean(data._realCollection,80):
+    collection==="comments"&&id.startsWith("sync:")?clean(id.split(":")[1],80):collection;
+  const map:Record<string,string>={
+    settings:"dashboard",about:"about",schedule:"schedule",devotion:"devotion",testimony:"testimony",
+    members:"members",attendance:"attendance",funds:"funds",social:"social",fbposts:"social",
+    ministries:"ministries",events:"events",gallery:"gallery",prayers:"prayers",
+    prayer_community:"prayers",prayer_actions:"prayers",support:"support",donate:"support",
+    comments:"social",reactions:"social",downloads:"dashboard"
+  };
+  return map[actual]||"__owner__";
+}
+function adminCanRecord(a:Admin|null,collection:string,data:any={},id=""){
+  const permission=recordPermission(collection,data,id);
+  return permission==="__owner__"?!!a?.is_owner:adminCan(a,permission);
+}
 async function createSession(env:Env,authUserId:string){
   const token=randomToken(),hash=await sha256(token),now=new Date(),expires=new Date(now.getTime()+30*86400000);
   await env.DB.prepare("INSERT INTO admin_sessions(session_hash,auth_user_id,expires_at,created_at,last_seen_at) VALUES(?,?,?,?,?)")
@@ -289,9 +305,9 @@ async function handleQuery(req:Request,env:Env,body:any){
     else sql+=" ORDER BY collection ASC,id ASC";
     sql+=" LIMIT ?";params.push(Math.min(Math.max(Number(body.limit)||5000,1),10000));
     const {results=[]}=await env.DB.prepare(sql).bind(...params).all<any>();
-    const data=results.map(rowData).map((row:any)=>({...row,data:normalizeLegacyMedia(row.data,env.PUBLIC_API_URL)}));
-    // Public settings may contain legacy integration credentials. Never return
-    // credential-like fields to unauthenticated clients, including nested objects.
+    let data=results.map(rowData).map((row:any)=>({...row,data:normalizeLegacyMedia(row.data,env.PUBLIC_API_URL)}));
+    // Strip credential-like values from settings for every browser role. Secrets
+    // must never be delivered to the frontend, including to non-owner admins.
     const stripPublicSecrets=(value:any):any=>{
       if(Array.isArray(value))return value.map(stripPublicSecrets);
       if(value&&typeof value==="object"){
@@ -304,11 +320,15 @@ async function handleQuery(req:Request,env:Env,body:any){
       }
       return value;
     };
-    if(!admin){
-      for(const row of data){
-        if(row.collection==="settings")row.data=stripPublicSecrets(row.data);
-      }
-    }
+    data=data.filter((row:any)=>{
+      // Old fallback sync rows can otherwise expose restricted collections
+      // through the publicly-readable comments collection.
+      if(row.collection==="comments"&&row.data?._realCollection&&!admin)return false;
+      if(!admin||admin.is_owner)return true;
+      if(row.collection==="settings")return true;
+      return adminCanRecord(admin,row.collection,row.data,row.id);
+    });
+    for(const row of data)if(row.collection==="settings")row.data=stripPublicSecrets(row.data);
     if(body.single==="maybe")return json({data:data[0]||null,error:null},200,env.ALLOWED_ORIGIN);
     if(body.single==="one")return data.length===1?json({data:data[0],error:null},200,env.ALLOWED_ORIGIN):json({data:null,error:{message:"Expected one row."}},406,env.ALLOWED_ORIGIN);
     return json({data,error:null},200,env.ALLOWED_ORIGIN);
@@ -322,7 +342,10 @@ async function handleQuery(req:Request,env:Env,body:any){
       if(!collection||!id)return json({data:null,error:{message:"Record collection and id are required."}},400,env.ALLOWED_ORIGIN);
       const publicAllowed=!admin&&publicWriteCollections.has(collection);
       if(!admin&&!publicAllowed)return json({data:null,error:{message:"Administrator sign in required."}},401,env.ALLOWED_ORIGIN);
-      const data=JSON.stringify(r.data??{}),updated=clean(r.updated_at||new Date().toISOString(),40);
+      const recordData=r.data??{};
+      if(!admin&&collection==="comments"&&recordData&&recordData._realCollection)return json({data:null,error:{message:"Fallback sync records require an authorized administrator."}},403,env.ALLOWED_ORIGIN);
+      if(admin&&!adminCanRecord(admin,collection,recordData,id))return json({data:null,error:{message:"You do not have permission to edit this section."}},403,env.ALLOWED_ORIGIN);
+      const data=JSON.stringify(recordData),updated=clean(r.updated_at||new Date().toISOString(),40);
       let stmt:D1PreparedStatement;
       if(!admin&&op==="upsert"&&!["reactions","downloads"].includes(collection)){
         stmt=env.DB.prepare("INSERT OR IGNORE INTO church_records(collection,id,data,updated_at) VALUES(?,?,?,?)").bind(collection,id,data,updated);
@@ -338,7 +361,12 @@ async function handleQuery(req:Request,env:Env,body:any){
   }
   if(op==="delete"){
     if(!admin)return json({data:null,error:{message:"Administrator sign in required."}},401,env.ALLOWED_ORIGIN);
-    if(filters.some((f:any)=>f.column==="collection"&&f.value==="admins"))return json({data:null,error:{message:"Administrator records must use the protected admin account endpoints."}},403,env.ALLOWED_ORIGIN);
+    const collectionFilter=filters.find((f:any)=>f.column==="collection"&&f.op==="eq");
+    const idFilter=filters.find((f:any)=>f.column==="id"&&f.op==="eq");
+    if(!collectionFilter||!idFilter)return json({data:null,error:{message:"Delete requires one exact collection and record ID."}},400,env.ALLOWED_ORIGIN);
+    const collection=clean(collectionFilter.value,80),id=clean(idFilter.value,160);
+    if(collection==="admins")return json({data:null,error:{message:"Administrator records must use the protected admin account endpoints."}},403,env.ALLOWED_ORIGIN);
+    if(!adminCanRecord(admin,collection,{},id))return json({data:null,error:{message:"You do not have permission to delete from this section."}},403,env.ALLOWED_ORIGIN);
     const sql="DELETE FROM church_records WHERE 1=1"+filtersSql(filters,params);
     await env.DB.prepare(sql).bind(...params).run();return json({data:null,error:null},200,env.ALLOWED_ORIGIN);
   }
