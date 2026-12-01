@@ -305,6 +305,7 @@ async function handleQuery(req:Request,env:Env,body:any){
     const statements=[];
     for(const r of rows){
       const collection=clean(r.collection,80),id=clean(r.id,160);
+      if(collection==="admins")return json({data:null,error:{message:"Administrator records must use the protected admin account endpoints."}},403,env.ALLOWED_ORIGIN);
       if(!collection||!id)return json({data:null,error:{message:"Record collection and id are required."}},400,env.ALLOWED_ORIGIN);
       const publicAllowed=!admin&&publicWriteCollections.has(collection);
       if(!admin&&!publicAllowed)return json({data:null,error:{message:"Administrator sign in required."}},401,env.ALLOWED_ORIGIN);
@@ -324,6 +325,7 @@ async function handleQuery(req:Request,env:Env,body:any){
   }
   if(op==="delete"){
     if(!admin)return json({data:null,error:{message:"Administrator sign in required."}},401,env.ALLOWED_ORIGIN);
+    if(filters.some((f:any)=>f.column==="collection"&&f.value==="admins"))return json({data:null,error:{message:"Administrator records must use the protected admin account endpoints."}},403,env.ALLOWED_ORIGIN);
     const sql="DELETE FROM church_records WHERE 1=1"+filtersSql(filters,params);
     await env.DB.prepare(sql).bind(...params).run();return json({data:null,error:null},200,env.ALLOWED_ORIGIN);
   }
