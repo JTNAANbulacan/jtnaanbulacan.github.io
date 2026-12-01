@@ -107,3 +107,8 @@ jobs:
           set -euo pipefail
           npx --yes wrangler@4.169.1 d1 execute jtnaan-public-staging --remote --command="SELECT 'church_records' AS table_name, COUNT(*) AS row_count FROM church_records UNION ALL SELECT 'admin_accounts', COUNT(*) FROM admin_accounts UNION ALL SELECT 'admin_bootstrap_tokens', COUNT(*) FROM admin_bootstrap_tokens UNION ALL SELECT 'auth_users', COUNT(*) FROM auth_users UNION ALL SELECT 'registrations', COUNT(*) FROM registrations;"
           echo "Review the five staging counts against the export counts printed by the migration step."
+
+      - name: Smoke-test the Worker after importing staging data
+        env:
+          API_BASE: https://jtnaan-public-api-staging.raldmcihomes01.workers.dev
+        run: node cloudflare-migration/public-website/tests/smoke.mjs
