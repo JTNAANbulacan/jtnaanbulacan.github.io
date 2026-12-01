@@ -236,6 +236,7 @@ async function handleAction(req:Request,env:Env,b:any){
     return json({ok:true,admin:{id,name:display_name,username,owner:false,perms:permissions},setup_token:setupToken},200,env.ALLOWED_ORIGIN);
   }
   if(action==="list_registrations"){
+    if(!adminCan(admin,"members"))return json({error:"You do not have permission to view registrations."},403,env.ALLOWED_ORIGIN);
     const {results:data=[]}=await env.DB.prepare("SELECT id,full_name,age,church,ministry,phone,location,notification_opt_in,status,created_at FROM registrations ORDER BY created_at DESC LIMIT 500").all<any>();
     const {results:adminRows=[]}=await env.DB.prepare("SELECT admin_id,username,display_name,is_owner,permissions FROM admin_accounts ORDER BY created_at").all<any>();
     const admins=(admin.is_owner?adminRows:adminRows.filter((a:any)=>a.admin_id===admin.admin_id)).map((a:any)=>({id:a.admin_id,username:a.username,name:a.display_name,owner:!!a.is_owner,perms:parseJson(a.permissions,[])}));
