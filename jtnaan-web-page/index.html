@@ -5228,7 +5228,7 @@ function adminsv(){
     card+='<div style="margin:8px 0">';
     card+=a.owner?'<span class="adch on">Full access to every section (Super Admin)</span>':((a.perms&&a.perms.length)?a.perms.map(p=>'<span class="adch">'+e(PL[p]||p)+'</span>').join(''):'<span class="mu" style="font-size:.8rem">No edit permissions assigned.</span>');
     card+='</div>';
-    if(canManageAdmins){card+='<button class="btn sm" onclick="openAdminModal(&quot;'+e(a.id)+'&quot;)">Edit</button>';if(!a.owner)card+=' <button class="btn red sm" onclick="deleteAdminRecord(&quot;'+e(a.id)+'&quot;)">Remove</button>';}
+    if(canManageAdmins&&!a.owner){card+='<button class="btn sm" onclick="openAdminModal(&quot;'+e(a.id)+'&quot;)">Edit</button>';card+=' <button class="btn red sm" onclick="deleteAdminRecord(&quot;'+e(a.id)+'&quot;)">Remove</button>';}
     return card+'</div>';
   }).join('')+'</div>';
   return html;
