@@ -7,8 +7,8 @@ const supabaseUrl = `https://${projectRef}.supabase.co`;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!serviceKey) throw new Error("Missing SUPABASE_SERVICE_ROLE_KEY.");
 
-const objectsPath = "backup/storage_objects.json";
-const bucketsPath = "backup/storage_buckets.json";
+const objectsPath = "backup/storage-objects.json";
+const bucketsPath = "backup/storage-buckets.json";
 const objects = JSON.parse(await readFile(objectsPath, "utf8"));
 const buckets = JSON.parse(await readFile(bucketsPath, "utf8"));
 if (!Array.isArray(objects) || !Array.isArray(buckets)) throw new Error("Storage metadata export is invalid.");
