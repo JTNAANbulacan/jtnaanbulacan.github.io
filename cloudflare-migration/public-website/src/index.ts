@@ -151,6 +151,11 @@ async function handleAction(req:Request,env:Env,b:any){
   const admin=await adminForToken(env,token);
   if(!admin)return json({error:"Sign in required."},401,env.ALLOWED_ORIGIN);
   if(action==="session")return json(await adminResponse(env,admin),200,env.ALLOWED_ORIGIN);
+  if(action==="list_admins"){
+    const {results:rows=[]}=await env.DB.prepare("SELECT admin_id,username,display_name,is_owner,permissions,auth_user_id,created_at FROM admin_accounts ORDER BY created_at,username").all<any>();
+    const visible=admin.is_owner?rows:rows.filter((r:any)=>r.admin_id===admin.admin_id);
+    return json({ok:true,admins:visible.map((r:any)=>({id:r.admin_id,username:r.username,name:r.display_name,owner:!!r.is_owner,perms:parseJson(r.permissions,[]),active:!!r.auth_user_id,created_at:r.created_at}))},200,env.ALLOWED_ORIGIN);
+  }
   if(action==="logout"){
     if(token)await env.DB.prepare("DELETE FROM admin_sessions WHERE session_hash=?").bind(await sha256(token)).run();
     return json({ok:true},200,env.ALLOWED_ORIGIN);
@@ -206,17 +211,39 @@ async function handleAction(req:Request,env:Env,b:any){
   }
   if(action==="update_admin"){
     if(!admin.is_owner)return json({error:"Only the Super Admin can edit administrators."},403,env.ALLOWED_ORIGIN);
-    const id=clean(b.id,100),name=clean(b.name,80),permissions=Array.isArray(b.permissions)?b.permissions:[];
-    if(!id||!name||permissions.some((v:any)=>!allowedPermissions.includes(v)))return json({error:"Invalid admin details."},400,env.ALLOWED_ORIGIN);
-    await env.DB.prepare("UPDATE admin_accounts SET display_name=?,permissions=? WHERE admin_id=? AND is_owner=0").bind(name,JSON.stringify(permissions),id).run();return json({ok:true},200,env.ALLOWED_ORIGIN);
+    const id=clean(b.id,100),name=clean(b.name,80),username=clean(b.username,40).toLowerCase(),permissions=Array.isArray(b.permissions)?b.permissions:[];
+    if(!id||!name||username.length<3||permissions.some((v:any)=>!allowedPermissions.includes(v)))return json({error:"Invalid admin details."},400,env.ALLOWED_ORIGIN);
+    try{
+      const result=await env.DB.prepare("UPDATE admin_accounts SET username=?,display_name=?,permissions=? WHERE admin_id=? AND is_owner=0").bind(username,name,JSON.stringify(permissions),id).run();
+      if(!result.meta.changes)return json({error:"Administrator not found or cannot be edited."},404,env.ALLOWED_ORIGIN);
+    }catch{return json({error:"That username is already in use."},409,env.ALLOWED_ORIGIN);}
+    return json({ok:true},200,env.ALLOWED_ORIGIN);
+  }
+  if(action==="set_admin_password"){
+    if(!admin.is_owner)return json({error:"Only the Super Admin can set administrator passwords."},403,env.ALLOWED_ORIGIN);
+    const id=clean(b.id,100),password=String(b.password||"");
+    if(!id||password.length<12||password.length>128)return json({error:"Use a password between 12 and 128 characters."},400,env.ALLOWED_ORIGIN);
+    const target=await env.DB.prepare("SELECT admin_id,login_email,auth_user_id FROM admin_accounts WHERE admin_id=?").bind(id).first<any>();
+    if(!target)return json({error:"Administrator not found."},404,env.ALLOWED_ORIGIN);
+    const authUserId=target.auth_user_id||crypto.randomUUID(),now=new Date().toISOString(),hash=await bcrypt.hash(password,12);
+    if(target.auth_user_id){
+      await env.DB.prepare("UPDATE auth_users SET encrypted_password=?,updated_at=? WHERE id=?").bind(hash,now,authUserId).run();
+    }else{
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO auth_users(id,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(authUserId,target.login_email,hash,now,JSON.stringify({admin_id:id,role:"admin"}),"{}",now,now),
+        env.DB.prepare("UPDATE admin_accounts SET auth_user_id=?,activated_at=? WHERE admin_id=?").bind(authUserId,now,id)
+      ]);
+    }
+    return json({ok:true},200,env.ALLOWED_ORIGIN);
   }
   if(action==="delete_admin"){
     if(!admin.is_owner)return json({error:"Only the Super Admin can remove administrators."},403,env.ALLOWED_ORIGIN);
-    const id=clean(b.id,100);if(!id||id==="adm1")return json({error:"Cannot remove this administrator."},400,env.ALLOWED_ORIGIN);
-    const target=await env.DB.prepare("SELECT auth_user_id FROM admin_accounts WHERE admin_id=?").bind(id).first<any>();
+    const id=clean(b.id,100);if(!id)return json({error:"Cannot remove this administrator."},400,env.ALLOWED_ORIGIN);
+    const target=await env.DB.prepare("SELECT auth_user_id,is_owner FROM admin_accounts WHERE admin_id=?").bind(id).first<any>();
     if(!target)return json({error:"Administrator not found."},404,env.ALLOWED_ORIGIN);
+    if(Number(target.is_owner)===1)return json({error:"The Super Admin account cannot be removed."},403,env.ALLOWED_ORIGIN);
     if(target.auth_user_id)await env.DB.prepare("UPDATE auth_users SET deleted_at=? WHERE id=?").bind(new Date().toISOString(),target.auth_user_id).run();
-    await env.DB.prepare("DELETE FROM admin_accounts WHERE admin_id=?").bind(id).run();return json({ok:true},200,env.ALLOWED_ORIGIN);
+    await env.DB.prepare("DELETE FROM admin_accounts WHERE admin_id=? AND is_owner=0").bind(id).run();return json({ok:true},200,env.ALLOWED_ORIGIN);
   }
   if(action==="update_registration"){
     if(!adminCan(admin,"members"))return json({error:"Permission denied."},403,env.ALLOWED_ORIGIN);
@@ -242,7 +269,8 @@ async function handleQuery(req:Request,env:Env,body:any){
   const table=clean(body.table,40);if(table!=="church_records")return json({error:"Unsupported data table."},400,env.ALLOWED_ORIGIN);
   const op=clean(body.op,20),filters=Array.isArray(body.filters)?body.filters:[],params:any[]=[];
   if(op==="select"){
-    let sql="SELECT collection,id,data,updated_at FROM church_records WHERE 1=1"+filtersSql(filters,params);
+    let sql="SELECT collection,id,data,updated_at FROM church_records WHERE collection<>? AND 1=1"+filtersSql(filters,params);
+    params.unshift("admins");
     if(!admin){sql+=" AND collection NOT IN ("+[...publicReadExcluded].map(()=>"?").join(",")+") AND NOT (collection='settings' AND id='fb_sync')";params.push(...publicReadExcluded);}
     if(body.order?.column==="updated_at")sql+=" ORDER BY updated_at "+(body.order.ascending?"ASC":"DESC");
     else sql+=" ORDER BY collection ASC,id ASC";
