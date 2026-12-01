@@ -1,0 +1,109 @@
+name: JTNAAN public website — Cloudflare staging data migration
+
+on:
+  push:
+    branches:
+      - migration/jtnaan-public-website-cloudflare
+    paths:
+      - ".github/workflows/jtnaan-public-cloudflare-data-migration.yml"
+      - "cloudflare-migration/public-website/scripts/import-to-d1.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jtnaan-public-cloudflare-data-migration
+  cancel-in-progress: false
+
+jobs:
+  export-backup-and-import-staging:
+    if: ${{ vars.ENABLE_CLOUDFLARE_STAGING_IMPORT == 'true' }}
+    runs-on: ubuntu-latest
+    env:
+      BACKUP_DB_URL: ${{ secrets.JTNAAN_PUBLIC_SUPABASE_DB_URL }}
+      BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Check out isolated migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: migration/jtnaan-public-website-cloudflare
+
+      - name: Validate migration credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$BACKUP_DB_URL" || { echo "::error::Missing JTNAAN_PUBLIC_SUPABASE_DB_URL."; exit 1; }
+          test -n "$BACKUP_ENCRYPTION_PASSPHRASE" || { echo "::error::Missing backup encryption passphrase."; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing Cloudflare account ID."; exit 1; }
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing Cloudflare API token."; exit 1; }
+          if [ "${#BACKUP_ENCRYPTION_PASSPHRASE}" -lt 24 ]; then echo "::error::Backup passphrase must be at least 24 characters."; exit 1; fi
+          node -e '
+            const u = new URL(process.env.BACKUP_DB_URL);
+            if (u.hostname.endsWith(".pooler.supabase.com") && decodeURIComponent(u.username) === "postgres") {
+              u.username = "postgres.sbrnofctchqotcjteqxr";
+            }
+            process.stdout.write("NORMALIZED_DB_URL=" + u.toString() + "\n");
+          ' >> "$GITHUB_ENV"
+
+      - name: Export source records and account metadata (read-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p backup
+          docker pull postgres:17-alpine
+          export_query() {
+            local sql="$1"
+            local out="$2"
+            docker run --rm --network host -e NORMALIZED_DB_URL -e PGSSLMODE=require postgres:17-alpine \
+              psql "$NORMALIZED_DB_URL" -X -v ON_ERROR_STOP=1 -At -c "$sql" > "backup/$out.json"
+          }
+          export_query "SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY r.collection,r.id),'[]'::jsonb)::text FROM public.church_records r;" "church-records"
+          export_query "SELECT COALESCE(jsonb_agg(jsonb_build_object('admin_id',admin_id,'username',username,'login_email',login_email,'display_name',display_name,'is_owner',is_owner,'permissions',to_jsonb(permissions),'auth_user_id',auth_user_id,'activated_at',activated_at,'created_at',created_at) ORDER BY created_at),'[]'::jsonb)::text FROM public.admin_accounts;" "admin-accounts"
+          export_query "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.created_at),'[]'::jsonb)::text FROM public.admin_bootstrap_tokens t;" "bootstrap-tokens"
+          export_query "SELECT COALESCE(jsonb_agg(jsonb_build_object('id',id,'email',email,'encrypted_password',encrypted_password,'email_confirmed_at',email_confirmed_at,'last_sign_in_at',last_sign_in_at,'raw_app_meta_data',raw_app_meta_data,'raw_user_meta_data',raw_user_meta_data,'created_at',created_at,'updated_at',updated_at) ORDER BY created_at),'[]'::jsonb)::text FROM auth.users;" "auth-users"
+          export_query "SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY r.created_at),'[]'::jsonb)::text FROM public.registrations r;" "registrations"
+          echo "Read-only export completed for church records, admin metadata, bootstrap token hashes, Auth account hashes, and registrations."
+
+      - name: Create and verify encrypted database/account backup
+        shell: bash
+        run: |
+          set -euo pipefail
+          tar -czf jtnaan-public-database-backup.tar.gz -C backup .
+          printf '%s' "$BACKUP_ENCRYPTION_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --output jtnaan-public-database-backup.tar.gz.gpg jtnaan-public-database-backup.tar.gz
+          printf '%s' "$BACKUP_ENCRYPTION_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --decrypt jtnaan-public-database-backup.tar.gz.gpg > /tmp/jtnaan-public-database-backup.tar.gz
+          tar -tzf /tmp/jtnaan-public-database-backup.tar.gz > /tmp/backup-files.txt
+          grep -q "church-records.json" /tmp/backup-files.txt
+          grep -q "auth-users.json" /tmp/backup-files.txt
+          sha256sum jtnaan-public-database-backup.tar.gz.gpg > jtnaan-public-database-backup.tar.gz.gpg.sha256
+          rm -f jtnaan-public-database-backup.tar.gz /tmp/jtnaan-public-database-backup.tar.gz
+          echo "Encrypted database/account backup integrity verified."
+
+      - name: Upload encrypted backup before staging import
+        uses: actions/upload-artifact@v4
+        with:
+          name: jtnaan-public-database-backup-${{ github.run_number }}
+          path: |
+            jtnaan-public-database-backup.tar.gz.gpg
+            jtnaan-public-database-backup.tar.gz.gpg.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Generate validated D1 import SQL
+        run: node cloudflare-migration/public-website/scripts/import-to-d1.mjs
+
+      - name: Import records and administrator accounts into dedicated staging D1
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4.169.1 d1 execute jtnaan-public-staging --remote --file=backup/d1-import.sql --yes
+          echo "Staging D1 import command completed."
+
+      - name: Verify imported staging row counts
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4.169.1 d1 execute jtnaan-public-staging --remote --command="SELECT 'church_records' AS table_name, COUNT(*) AS row_count FROM church_records UNION ALL SELECT 'admin_accounts', COUNT(*) FROM admin_accounts UNION ALL SELECT 'admin_bootstrap_tokens', COUNT(*) FROM admin_bootstrap_tokens UNION ALL SELECT 'auth_users', COUNT(*) FROM auth_users UNION ALL SELECT 'registrations', COUNT(*) FROM registrations;"
+          echo "Review the five staging counts against the export counts printed by the migration step."
