@@ -107,7 +107,7 @@ If Cloudflare displays a different `workers.dev` hostname, update `PUBLIC_API_UR
 - [x] Staging smoke-test script and non-deploying build workflow added.
 - [x] Apply D1 schema to the remote staging database.
 - [x] Deploy staging Worker and pass smoke tests.
-- [ ] Reconcile admin-management UI with the new Worker admin endpoints.
+- [x] Reconcile admin-management UI with protected Worker admin endpoints; generic API reads/writes cannot expose or modify legacy `admins` records.
 - [ ] Run the encrypted read-only Supabase backup workflow and verify its artifact.
 - [ ] Copy and checksum-verify the 28 media objects into staging R2.
 - [ ] Import and verify records and account mappings only after backup validation and security review.
@@ -174,3 +174,24 @@ The staging frontend adapter points database/auth calls at the Cloudflare Worker
 ## Latest staging migration execution (2026-12-01)
 
 The migration workflow completed successfully on run [46549562200](https://github.com/JTNAANbulacan/jtnaanbulacan.github.io/actions/runs/46549562200). Verified D1 counts: 200 church records, 4 admin accounts, 4 bootstrap-token hashes, 3 Auth users, and 0 registrations. The encrypted database/account artifact was uploaded before the D1 import. This artifact does not contain Storage object bytes; it is not the complete media backup. No production cutover or source deletion occurred.
+
+
+## Admin account security and media import tooling
+
+The staging frontend's admin-management panel now uses protected Worker actions (`list_admins`, `create_admin`, `update_admin`, `set_admin_password`, and `delete_admin`). New accounts are created through a one-time setup token and bcrypt password setup; password hashes stay in `auth_users`, not in the general `church_records` collection. The generic record API excludes legacy `admins` rows from reads and rejects generic writes/deletes to that collection. The Worker also prevents deletion of the Super Admin account. These changes are on the isolated migration branch and are subject to staging tests.
+
+The browser-side Supabase SDK/client naming has been removed from the staging frontend; record/auth operations route to the Cloudflare Worker. The remaining 14 hard-coded legacy Storage URLs in the frontend and data still need to be changed only after the media files have been copied and verified.
+
+When a complete media export is available, place it in this layout:
+
+```
+backup/
+  storage_manifest.json
+  storage/
+    church-media/
+      ...original public object paths...
+    jtnaanbulacan-github-io/
+      ...original private object paths...
+```
+
+From `cloudflare-migration/public-website`, run `npm run import:r2`. The importer validates all 28 source files against the manifest's byte sizes and SHA-256 values, uploads public `church-media` keys to the staging R2 bucket, places the private bucket object(s) under a protected `private/` prefix, then downloads every uploaded object and verifies its SHA-256 again. Private-prefix media requests require an authenticated admin session. Do not replace any legacy media URL until this verification passes.
