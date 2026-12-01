@@ -88,28 +88,12 @@ async function handleAction(req:Request,env:Env,b:any){
     const a=await env.DB.prepare("SELECT admin_id,username,login_email,auth_user_id FROM admin_accounts WHERE username=?").bind(username).first<any>();
     if(!a)return json({error:"Invalid username or password."},401);
     let authUserId=a.auth_user_id as string|null;
-    if(!authUserId){
-      const legacyHashes:Record<string,string>={
-        "admin@mart":"6f86ec4fb9bd7be9b1173a48b769997db6b7f6c37ec8a50ddd67d42bf9b6622c",
-        "admin02":"9d24a51542ff86b8ccb51b17d6ab83bd47ad209d4a0a85815d8e568bae61e410",
-        "admin03":"2a2d4593ffb0521617761ba0ad48e5a7c2c640fdd34860675c5737f6779cb1ec",
-        "admin04":"3afbfa30fb55f9405036a3f5ecd845557bad141dd85e4a6529b23e63fb7ece40"
-      };
-      const actual=await sha256(password);
-      if(!legacyHashes[username]||actual!==legacyHashes[username])return json({error:"Invalid username or password."},401);
-      authUserId=crypto.randomUUID();
-      const hash=await bcrypt.hash(password,12),now=new Date().toISOString();
-      await env.DB.batch([
-        env.DB.prepare("INSERT INTO auth_users(id,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(authUserId,a.login_email,hash,now,JSON.stringify({admin_id:a.admin_id,role:"admin"}),"{}",now,now),
-        env.DB.prepare("UPDATE admin_accounts SET auth_user_id=?,activated_at=? WHERE admin_id=?").bind(authUserId,now,a.admin_id)
-      ]);
-    }else{
-      const u=await env.DB.prepare("SELECT encrypted_password,deleted_at FROM auth_users WHERE id=?").bind(authUserId).first<any>();
-      if(!u||u.deleted_at||!u.encrypted_password)return json({error:"Invalid username or password."},401);
-      let valid=false;
-      try{valid=await bcrypt.compare(password,String(u.encrypted_password));}catch{valid=false;}
-      if(!valid)return json({error:"Invalid username or password."},401);
-    }
+    if(!authUserId)return json({error:"This administrator account needs a secure password setup. Contact the Super Admin."},403,env.ALLOWED_ORIGIN);
+    const u=await env.DB.prepare("SELECT encrypted_password,deleted_at FROM auth_users WHERE id=?").bind(authUserId).first<any>();
+    if(!u||u.deleted_at||!u.encrypted_password)return json({error:"Invalid username or password."},401,env.ALLOWED_ORIGIN);
+    let valid=false;
+    try{valid=await bcrypt.compare(password,String(u.encrypted_password));}catch{valid=false;}
+    if(!valid)return json({error:"Invalid username or password."},401,env.ALLOWED_ORIGIN);
     const sessionToken=await createSession(env,authUserId);
     const fresh=await env.DB.prepare("SELECT admin_id,username,display_name,is_owner,permissions,auth_user_id FROM admin_accounts WHERE admin_id=?").bind(a.admin_id).first<any>();
     return json(await adminResponse(env,{...fresh,is_owner:Number(fresh.is_owner)||0,permissions:parseJson(fresh.permissions,[])},sessionToken),200,env.ALLOWED_ORIGIN);
