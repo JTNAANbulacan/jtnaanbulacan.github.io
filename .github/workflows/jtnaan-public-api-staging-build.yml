@@ -6,12 +6,14 @@ on:
       - migration/jtnaan-public-website-cloudflare
     paths:
       - "cloudflare-migration/public-website/**"
+      - "jtnaan-web-page/index.html"
       - ".github/workflows/jtnaan-public-api-staging-build.yml"
   pull_request:
     branches:
       - main
     paths:
       - "cloudflare-migration/public-website/**"
+      - "jtnaan-web-page/index.html"
 
 permissions:
   contents: read
@@ -30,3 +32,5 @@ jobs:
       - run: npm install --no-audit --no-fund
       - name: Bundle Worker without deploying
         run: npx --yes wrangler@4.169.1 deploy --dry-run --outdir=dist --config wrangler.toml
+      - name: Parse all inline scripts in the staging frontend
+        run: node scripts/check-frontend-syntax.mjs
