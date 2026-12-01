@@ -41,7 +41,7 @@ jobs:
           test -n "$CLOUDFLARE_ACCOUNT_ID"
           grep -q '7aefd872-6eac-46d7-a528-10d931c099d0' wrangler.production.toml
           grep -q 'jtnaan-church-media-production' wrangler.production.toml
-          grep -q 'run_worker_first = ["/health", "/api/\*", "/media/\*"]' wrangler.production.toml
+          grep -Fq 'run_worker_first = ["/health", "/api/*", "/media/*"]' wrangler.production.toml
       - name: Install Worker dependencies
         run: npm install --no-audit --no-fund
       - name: Build production website assets
