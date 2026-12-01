@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /jtnaan-web-page/
+
+Sitemap: https://jtnaanbulacan.github.io/sitemap.xml
