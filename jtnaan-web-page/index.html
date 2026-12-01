@@ -10,12 +10,12 @@
 <meta name="twitter:card" content="summary_large_image">
 
 <!-- iOS Safari & Home Screen Icons -->
-<link rel="apple-touch-icon" sizes="180x180" href="https://sbrnofctchqotcjteqxr.supabase.co/storage/v1/object/public/church-media/logos/1793983354477_sfwmg.png">
-<link rel="apple-touch-icon" href="https://sbrnofctchqotcjteqxr.supabase.co/storage/v1/object/public/church-media/logos/1793983354477_sfwmg.png">
-<link rel="apple-touch-icon-precomposed" href="https://sbrnofctchqotcjteqxr.supabase.co/storage/v1/object/public/church-media/logos/1793983354477_sfwmg.png">
-<link rel="icon" type="image/png" sizes="192x192" href="https://sbrnofctchqotcjteqxr.supabase.co/storage/v1/object/public/church-media/logos/1793983354477_sfwmg.png">
-<link rel="icon" type="image/png" sizes="512x512" href="https://sbrnofctchqotcjteqxr.supabase.co/storage/v1/object/public/church-media/logos/1793983354477_sfwmg.png">
-<link rel="shortcut icon" href="https://sbrnofctchqotcjteqxr.supabase.co/storage/v1/object/public/church-media/logos/1793983354477_sfwmg.png">
+<link rel="apple-touch-icon" sizes="180x180" href="https://jtnaan-public-api-staging.raldmcihomes01.workers.dev/media/logos/1793983354477_sfwmg.png">
+<link rel="apple-touch-icon" href="https://jtnaan-public-api-staging.raldmcihomes01.workers.dev/media/logos/1793983354477_sfwmg.png">
+<link rel="apple-touch-icon-precomposed" href="https://jtnaan-public-api-staging.raldmcihomes01.workers.dev/media/logos/1793983354477_sfwmg.png">
+<link rel="icon" type="image/png" sizes="192x192" href="https://jtnaan-public-api-staging.raldmcihomes01.workers.dev/media/logos/1793983354477_sfwmg.png">
+<link rel="icon" type="image/png" sizes="512x512" href="https://jtnaan-public-api-staging.raldmcihomes01.workers.dev/media/logos/1793983354477_sfwmg.png">
+<link rel="shortcut icon" href="https://jtnaan-public-api-staging.raldmcihomes01.workers.dev/media/logos/1793983354477_sfwmg.png">
 
 <!-- Web App Manifest for iOS & Android Installation -->
 <link rel="manifest" href="manifest.json">
@@ -606,7 +606,7 @@ body.vle-on #main *{cursor:crosshair}
 <body class="">
 
 <!-- Dedicated Background Layer & Violet Overlay -->
-<div id="site-bg" style="background-image: url(&quot;https://sbrnofctchqotcjteqxr.supabase.co/storage/v1/object/public/church-media/backgrounds/1794227441783_2u293.jpg&quot;);"></div>
+<div id="site-bg" style="background-image: url(&quot;https://jtnaan-public-api-staging.raldmcihomes01.workers.dev/media/backgrounds/1794227441783_2u293.jpg&quot;);"></div>
 <div id="site-bg-overlay"></div>
 
 <!-- Live Native Pickers -->
@@ -616,7 +616,7 @@ body.vle-on #main *{cursor:crosshair}
 <header>
   <button id="mnb" type="button" aria-label="Open sections menu" aria-expanded="false" aria-controls="nav" title="Sections"><i></i><i></i><i></i></button>
   <div id="header-logo-container" onclick="handleLogoClick()" title="Church Logo">
-    <div id="church-logo-render"><img src="https://sbrnofctchqotcjteqxr.supabase.co/storage/v1/object/public/church-media/logos/1793983354477_sfwmg.png" alt="JTNAAN Seal" onerror="this.onerror=null;this.src='https://sbrnofctchqotcjteqxr.supabase.co/storage/v1/object/public/church-media/logos/1793983354477_sfwmg.png'"></div>
+    <div id="church-logo-render"><img src="https://jtnaan-public-api-staging.raldmcihomes01.workers.dev/media/logos/1793983354477_sfwmg.png" alt="JTNAAN Seal" onerror="this.onerror=null;this.style.display='none'"></div>
   </div>
   <div onclick="goToDashboard()" style="cursor:pointer" title="Go to Home Dashboard"><b>JESUS THE NAME ABOVE ALL NAMES</b><small>JTNAAN Bulacan · Church Management</small></div>
   <span id="hl">
@@ -1029,7 +1029,7 @@ const churchData = {
     {
       id:"id_mw6n3cv4", date:"2026-11-08", name:"Jesus: The Name Above All Names",
       caption:"Proverbs 16:32 NIV\n\"Better a patient person than a warrior, one with self-control than one who takes a city.\"\n\nSelf-control is superior to conquest. Success in business, school, or home life can be ruined by a person who can’t control his or her temper. We can find great personal victory when we control our tempers.\n\nWhen you feel yourself ready to explode, remember that losing control may cause you to forfeit what you want the most.",
-      photo:"https://sbrnofctchqotcjteqxr.supabase.co/storage/v1/object/public/church-media/devotion/1794070229925_xsooh.jpg",
+      photo:"https://jtnaan-public-api-staging.raldmcihomes01.workers.dev/media/devotion/1794070229925_xsooh.jpg",
       createdAt: 1794070230000
     },
     {
@@ -1551,7 +1551,7 @@ async function resetBgToDefault(){
   showSuccessNotification("Default background restored.");
 }
 
-const defaultChurchLogoUrl = "https://sbrnofctchqotcjteqxr.supabase.co/storage/v1/object/public/church-media/logos/1793983354477_sfwmg.png";
+const defaultChurchLogoUrl = "https://jtnaan-public-api-staging.raldmcihomes01.workers.dev/media/logos/1793983354477_sfwmg.png";
 
 function getChurchLogoUrl(){
   const custom = (D.settings||[]).find(x => x.id === "logo");
@@ -1569,7 +1569,7 @@ function renderLogo(){
   const u = getChurchLogoUrl();
   const box = $("#church-logo-render");
   if(box){
-    box.innerHTML = `<img src="${e(u)}" alt="JTNAAN Seal" onerror="this.onerror=null;this.src='https://sbrnofctchqotcjteqxr.supabase.co/storage/v1/object/public/church-media/logos/1793983354477_sfwmg.png'">`;
+    box.innerHTML = `<img src="${e(u)}" alt="JTNAAN Seal" onerror="this.onerror=null;this.style.display='none'">`;
   }
   updatePwaIcons(u);
 }
@@ -1753,8 +1753,8 @@ async function downloadZipBackup(){
     theme_color: "#0b0a3a",
     background_color: "#0b0a3a",
     icons: [
-      { src: "https://sbrnofctchqotcjteqxr.supabase.co/storage/v1/object/public/church-media/logos/1793983354477_sfwmg.png", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "https://sbrnofctchqotcjteqxr.supabase.co/storage/v1/object/public/church-media/logos/1793983354477_sfwmg.png", sizes: "512x512", type: "image/png", purpose: "any" }
+      { src: "https://jtnaan-public-api-staging.raldmcihomes01.workers.dev/media/logos/1793983354477_sfwmg.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "https://jtnaan-public-api-staging.raldmcihomes01.workers.dev/media/logos/1793983354477_sfwmg.png", sizes: "512x512", type: "image/png", purpose: "any" }
     ]
   };
   root.file("manifest.json", JSON.stringify(manifestData, null, 2));
