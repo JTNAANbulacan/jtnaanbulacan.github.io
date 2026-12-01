@@ -49,7 +49,7 @@ jobs:
       - name: Export current staging D1 snapshot
         run: |
           mkdir -p backup
-          npx --yes wrangler@4.169.1 d1 export jtnaan-public-staging --remote --config wrangler.toml --output=backup/staging-snapshot.sql
+          npx --yes wrangler@4.169.1 d1 export jtnaan-public-staging --remote --config wrangler.toml --output=backup/staging-snapshot.sql --skip-confirmation
           test -s backup/staging-snapshot.sql
       - name: Initialize production database and import snapshot
         run: |
@@ -81,6 +81,6 @@ jobs:
         env:
           API_BASE: https://jtnaan-public-api-production.raldmcihomes01.workers.dev
         run: |
-          node -e 'const b=process.env.API_BASE; const h=await fetch(b+"/health",{cache:"no-store"}); const j=await h.json(); if(!h.ok||!j.ok) throw new Error("Production health failed: "+JSON.stringify(j)); console.log("Production Worker health passed; schema tables:",j.d1_tables);'
+          node --input-type=module -e 'const b=process.env.API_BASE; const h=await fetch(b+"/health",{cache:"no-store"}); const j=await h.json(); if(!h.ok||!j.ok) throw new Error("Production health failed: "+JSON.stringify(j)); console.log("Production Worker health passed; schema tables:",j.d1_tables);'
           node tests/smoke.mjs
 
