@@ -109,7 +109,7 @@ If Cloudflare displays a different `workers.dev` hostname, update `PUBLIC_API_UR
 - [x] Deploy staging Worker and pass smoke tests.
 - [x] Reconcile admin-management UI with protected Worker admin endpoints; generic API reads/writes cannot expose or modify legacy `admins` records.
 - [x] Create and verify an encrypted database/account export artifact before importing to D1 (run 46549562200; the artifact excludes media bytes).
-- [ ] Copy and checksum-verify the 28 media objects into staging R2.
+- [x] Media archive transfer intentionally skipped at the owner's direction; media will be re-uploaded manually through the website after it is opened.
 - [x] Import and verify 200 records, 4 admin accounts, 4 bootstrap-token hashes, and 3 Auth users into staging D1 after backup validation.
 - [ ] Complete feature-parity and device tests.
 - [ ] Production cutover (requires separate explicit approval).
@@ -180,9 +180,9 @@ The migration workflow completed successfully on run [46549562200](https://githu
 
 The staging frontend's admin-management panel now uses protected Worker actions (`list_admins`, `create_admin`, `update_admin`, `set_admin_password`, and `delete_admin`). New accounts are created through a one-time setup token and bcrypt password setup; password hashes stay in `auth_users`, not in the general `church_records` collection. The generic record API excludes legacy `admins` rows from reads and rejects generic writes/deletes to that collection. The Worker also prevents deletion of the Super Admin account. These changes are on the isolated migration branch and are subject to staging tests.
 
-The browser-side Supabase SDK/client naming has been removed from the staging frontend; record/auth operations route to the Cloudflare Worker. The remaining 14 hard-coded legacy Storage URLs in the frontend and data still need to be changed only after the media files have been copied and verified.
+The browser-side Supabase SDK/client naming has been removed from the staging frontend; record/auth operations route to the Cloudflare Worker. Legacy media references must be audited and redirected to Cloudflare or replaced with fresh uploads before production cutover; the old Supabase Storage service must not be used at runtime.
 
-When a complete media export is available, place it in this layout:
+The optional bulk-media importer is retained for a future migration only. The owner has chosen manual re-upload for this cutover, so do not run it now. If bulk import is ever requested later, place a complete media export in this layout:
 
 ```
 backup/
@@ -194,7 +194,7 @@ backup/
       ...original private object paths...
 ```
 
-From `cloudflare-migration/public-website`, run `npm run import:r2`. The importer validates all 28 source files against the manifest's byte sizes and SHA-256 values, uploads public `church-media` keys to the staging R2 bucket, places the private bucket object(s) under a protected `private/` prefix, then downloads every uploaded object and verifies its SHA-256 again. Private-prefix media requests require an authenticated admin session. Do not replace any legacy media URL until this verification passes.
+From `cloudflare-migration/public-website`, run `npm run import:r2`. The importer validates all 28 source files against the manifest's byte sizes and SHA-256 values, uploads public `church-media` keys to the staging R2 bucket, places the private bucket object(s) under a protected `private/` prefix, then downloads every uploaded object and verifies its SHA-256 again. Private-prefix media requests require an authenticated admin session. This optional bulk-import procedure is not part of the current cutover plan.
 
 
 The staging Worker deployment [46550471215](https://github.com/JTNAANbulacan/jtnaanbulacan.github.io/actions/runs/46550471215) completed successfully with the expanded API smoke tests. The build/syntax validation [46550420181](https://github.com/JTNAANbulacan/jtnaanbulacan.github.io/actions/runs/46550420181) also passed for the Worker bundle, frontend inline JavaScript, and database/media migration scripts.
