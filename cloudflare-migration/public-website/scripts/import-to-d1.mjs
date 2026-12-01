@@ -67,4 +67,4 @@ await writeFile("backup/migration-counts.json", JSON.stringify({
   admin_bootstrap_tokens: tokens.length, auth_users: users.length,
   registrations: registrations.length
 }, null, 2) + "\n", { mode: 0o600 });
-console.log("Validated export structure and generated D1 import SQL. Record contents and credential hashes were not printed.");
+console.log("Validated export counts:", JSON.stringify({church_records:records.length,admin_accounts:admins.length,admin_bootstrap_tokens:tokens.length,auth_users:users.length,registrations:registrations.length}));\nconsole.log("Generated D1 import SQL. Record contents and credential hashes were not printed.");
