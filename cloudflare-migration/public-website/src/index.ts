@@ -52,6 +52,9 @@ function adminCan(a:Admin|null,permission:string){return !!a&&(!!a.is_owner||a.p
 function recordPermission(collection:string,data:any={},id=""):string{
   const actual=collection==="comments"&&data?._realCollection?clean(data._realCollection,80):
     collection==="comments"&&id.startsWith("sync:")?clean(id.split(":")[1],80):collection;
+  const actualId=collection==="comments"&&data?._realId?clean(data._realId,160):
+    collection==="comments"&&id.startsWith("sync:")?id.split(":").slice(2).join(":"):id;
+  if(actual==="settings"&&actualId==="order")return "arrange";
   const map:Record<string,string>={
     settings:"dashboard",about:"about",schedule:"schedule",devotion:"devotion",testimony:"testimony",
     members:"members",attendance:"attendance",funds:"funds",social:"social",fbposts:"social",
