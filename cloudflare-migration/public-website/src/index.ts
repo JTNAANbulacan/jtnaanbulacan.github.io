@@ -5,6 +5,7 @@ interface Env {
   MEDIA: R2Bucket;
   ALLOWED_ORIGIN: string;
   PUBLIC_API_URL: string;
+  SERVICE_NAME?: string;
   ASSETS: Fetcher;
 }
 
@@ -395,7 +396,7 @@ export default {
       if(url.pathname==="/health"&&req.method==="GET"){
         const db=await env.DB.prepare("SELECT COUNT(*) AS tables_count FROM sqlite_master WHERE type='table' AND name IN ('church_records','admin_accounts','admin_bootstrap_tokens','registrations','auth_users','admin_sessions','rate_limits','migration_metadata')").first<any>();
         const count=Number(db?.tables_count)||0,ready=count===8;
-        return json({ok:ready,service:"jtnaan-public-api-staging",d1_tables:count,expected_tables:8,r2:"bound",schema_ready:ready},ready?200:503,env.ALLOWED_ORIGIN);
+        return json({ok:ready,service:env.SERVICE_NAME||"jtnaan-public-api-staging",d1_tables:count,expected_tables:8,r2:"bound",schema_ready:ready},ready?200:503,env.ALLOWED_ORIGIN);
       }
       if(origin&&env.ALLOWED_ORIGIN!=="*"&&origin!==env.ALLOWED_ORIGIN)return json({error:"Origin not allowed."},403,"null");
       if(url.pathname.startsWith("/media/")&&req.method==="GET")return handleMedia(req,env,decodeURIComponent(url.pathname.slice(7)));
