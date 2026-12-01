@@ -195,3 +195,6 @@ backup/
 ```
 
 From `cloudflare-migration/public-website`, run `npm run import:r2`. The importer validates all 28 source files against the manifest's byte sizes and SHA-256 values, uploads public `church-media` keys to the staging R2 bucket, places the private bucket object(s) under a protected `private/` prefix, then downloads every uploaded object and verifies its SHA-256 again. Private-prefix media requests require an authenticated admin session. Do not replace any legacy media URL until this verification passes.
+
+
+The staging Worker deployment [46550471215](https://github.com/JTNAANbulacan/jtnaanbulacan.github.io/actions/runs/46550471215) completed successfully with the expanded API smoke tests. The build/syntax validation [46550420181](https://github.com/JTNAANbulacan/jtnaanbulacan.github.io/actions/runs/46550420181) also passed for the Worker bundle, frontend inline JavaScript, and database/media migration scripts.
