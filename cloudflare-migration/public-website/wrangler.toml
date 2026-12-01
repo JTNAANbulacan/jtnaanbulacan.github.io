@@ -14,3 +14,8 @@ bucket_name = "jtnaan-church-media-staging"
 [vars]
 ALLOWED_ORIGIN = "https://jtnaanbulacan.github.io"
 PUBLIC_API_URL = "https://jtnaan-public-api-staging.raldmcihomes01.workers.dev"
+
+[assets]
+directory = "staging-assets"
+binding = "ASSETS"
+run_worker_first = true
