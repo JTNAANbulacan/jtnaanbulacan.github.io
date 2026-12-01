@@ -1,0 +1,21 @@
+name = "jtnaan-public-api-production"
+main = "src/index.ts"
+compatibility_date = "2026-11-30"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "jtnaan-public-production"
+database_id = "7aefd872-6eac-46d7-a528-10d931c099d0"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "jtnaan-church-media-production"
+
+[vars]
+ALLOWED_ORIGIN = "https://jtnaanbulacan.github.io"
+PUBLIC_API_URL = "https://jtnaan-public-api-production.raldmcihomes01.workers.dev"
+
+[assets]
+directory = "production-assets"
+binding = "ASSETS"
+run_worker_first = true
