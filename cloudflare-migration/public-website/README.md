@@ -30,7 +30,7 @@ Project `sbrnofctchqotcjteqxr`:
 
 The active `jtnaan-secure` Supabase Edge Function is version 11. It handles login preparation, admin lookup/bootstrap, public registration, prayer-community operations, admin session/permission checks, fund CRUD, admin CRUD, and registration management.
 
-The source frontend uses the Supabase client for record CRUD, authentication, Realtime, and Storage. This branch now contains a compatibility adapter that directs the existing record/auth/media client surface to the Cloudflare staging Worker. Realtime is currently approximated with polling and focus/visibility refreshes; it is not yet equivalent to Supabase's push Realtime.
+The replacement frontend uses a Cloudflare compatibility adapter for record CRUD, administrator authentication, and R2 media upload. Runtime calls go to the staging Worker, D1, and R2 only. Realtime is currently approximated with polling and focus/visibility refreshes; push-based realtime is not implemented.
 
 ## Files prepared
 
@@ -47,7 +47,7 @@ The source frontend uses the Supabase client for record CRUD, authentication, Re
 - `package.json`: pinned bcryptjs and Wrangler invocation.
 - `tests/smoke.mjs`: post-deployment checks for D1 readiness, public read restrictions, invalid-login rejection, and upload authentication.
 - `.github/workflows/jtnaan-public-api-staging-build.yml`: non-deploying Worker bundle check. It does not deploy a Worker or access Cloudflare secrets.
-- `jtnaan-web-page/index.html`: staging-only frontend adapter change. The original Supabase SDK include and Supabase login flow have been replaced on this branch. The static asset URLs that currently point to Supabase Storage remain until the 27 media objects are copied and verified.
+- `jtnaan-web-page/index.html`: staging-only frontend adapter. The legacy Supabase SDK/login dependency and hard-coded Supabase Storage URLs have been removed. Existing media references are mapped to the new Cloudflare `/media/` endpoint; the media objects themselves are intentionally not copied.
 
 ## Local staging setup (no production changes)
 
@@ -81,7 +81,7 @@ If Cloudflare displays a different `workers.dev` hostname, update `PUBLIC_API_UR
 
 1. The current client adapter polls for updates; implement and verify push-based realtime or explicitly accept and test the polling delay.
 2. The frontend's existing administrator editor still writes its legacy `admins` collection record. Reconcile that UI with the Worker `admin_accounts` / bootstrap endpoints before declaring administrator management parity. Do not store newly entered passwords in `church_records`.
-3. The 27 source media objects have not been copied. Do not replace existing Supabase image URLs until R2 object count, paths, MIME types, byte sizes, and checksums are verified.
+3. The owner explicitly chose to skip all 28 legacy media objects. Re-upload the church logo, backgrounds, gallery photos, and devotion images through the new website after launch. Until re-uploaded, those media URLs will return 404 from the empty staging R2 bucket.
 4. Export and map all 200 `church_records`, four `admin_accounts`, four bootstrap tokens, and three auth users. Preserve IDs and permission assignments. Keep password hashes server-side only; never put them in Git.
 5. Confirm all four admin accounts are mapped correctly to auth users. Do not migrate active Supabase sessions or refresh tokens.
 6. Check all public/anonymous operations, admin role boundaries, CRUD behavior, file uploads, and mobile/desktop behavior against staging data.
@@ -145,7 +145,7 @@ The backup intentionally excludes `auth.sessions`, `auth.refresh_tokens`, and ot
 
 Read-only inspection found a legacy `password` field in the `admins` collection and an `accessToken` field in `settings`; their values were not retrieved or displayed. The staging Worker now excludes `admins` from the generic record API for every role, rejects generic writes/deletes to that collection, and recursively strips credential-like fields from public `settings` responses. Post-import smoke tests check these restrictions. Keep the legacy admin records private in D1 and rotate any exposed legacy credentials before production cutover.
 
-No active Supabase source data has been copied into D1 or R2. The source project remains unchanged and must stay active until the replacement passes feature and security tests.
+Source Supabase was read-only during export. The 200 records and administrator/auth metadata were imported into the isolated staging D1. No media bytes were copied by design. The source project remains unchanged; do not delete it until production cutover is explicitly approved and independently verified.
 
 
 ## One-time source export and Cloudflare D1 staging import
@@ -162,13 +162,13 @@ The workflow runs automatically when its migration workflow or importer script c
 
 The import is an upsert into the empty/dedicated staging database; it does not delete source records. Do not enable this workflow with credentials for the Worship Team Hub project. Review the exported/imported row counts and verify admin account mapping before proceeding.
 
-### Media migration remains a separate stage
+### Media migration decision: manual re-upload
 
-The source currently has 28 Storage objects. The prior export attempt received HTTP 402 from the legacy Storage endpoint, so this workflow deliberately does not pretend those files are copied. Keep the old site’s current media URLs until every object is copied to `jtnaan-church-media-staging` and verified by object key, MIME type, byte size, and SHA-256. The frontend must not be switched to R2 media URLs until that verification passes.
+The owner explicitly chose **not** to migrate the 28 old media objects. No Storage archive is required for this migration. All existing media URLs are redirected to the Cloudflare R2 media endpoint, but the corresponding files will not exist until the owner uploads them through the new website. The upload endpoint requires an authenticated administrator and stores files in `jtnaan-church-media-staging`. The optional bulk importer must not be run unless the owner changes this decision.
 
 ### Runtime retirement of the legacy service
 
-The staging frontend adapter points database/auth calls at the Cloudflare Worker, but several legacy hard-coded image URLs and old-named helper functions still need a complete audit. Before cutover, replace all remaining legacy Storage URLs and confirm there are no network requests to the legacy service in browser developer tools. Push/poll sync, admin-management parity, permissions, and every public/admin feature must be tested against imported staging data.
+The staging frontend no longer contains a Supabase URL, project reference, SDK, or runtime call. The Worker recursively converts legacy public/private media URLs in imported record JSON into Cloudflare media URLs. Before production cutover, complete end-to-end tests for login, account recovery/bootstrap, administrator permissions, CRUD, registration, prayer requests, funds, public content, and manual R2 upload. Polling is used instead of push realtime and must be accepted with its measured delay.
 
 
 ## Latest staging migration execution (2026-12-01)
@@ -198,3 +198,16 @@ From `cloudflare-migration/public-website`, run `npm run import:r2`. The importe
 
 
 The staging Worker deployment [46550471215](https://github.com/JTNAANbulacan/jtnaanbulacan.github.io/actions/runs/46550471215) completed successfully with the expanded API smoke tests. The build/syntax validation [46550420181](https://github.com/JTNAANbulacan/jtnaanbulacan.github.io/actions/runs/46550420181) also passed for the Worker bundle, frontend inline JavaScript, and database/media migration scripts.
+
+
+## Manual media upload selection (owner-approved)
+
+- [x] Skip all 28 old Storage objects; do not run `npm run import:r2`.
+- [x] Remove all hard-coded Supabase media URLs from the staging frontend.
+- [x] Normalize legacy media URLs returned from D1 to the Cloudflare Worker media endpoint, including nested JSON values.
+- [ ] Verify authenticated upload to R2 and public retrieval of an uploaded file.
+- [ ] Re-upload the church logo, site background, devotion images, gallery media, and any other retained media after the new website is opened.
+
+## Current deployment boundary
+
+The staging frontend is on the migration branch and the staging Worker deploy workflow targets only `jtnaan-public-staging` and `jtnaan-church-media-staging`. The public GitHub Pages website remains unchanged. Do not merge to `main`, change Pages production settings/DNS, or retire the legacy source until the owner explicitly approves the production cutover.
