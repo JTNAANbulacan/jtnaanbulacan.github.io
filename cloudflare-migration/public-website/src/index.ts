@@ -415,11 +415,12 @@ export default {
       }
       if(origin&&env.ALLOWED_ORIGIN!=="*"&&origin!==env.ALLOWED_ORIGIN)return json({error:"Origin not allowed."},403,"null");
       if(url.pathname.startsWith("/media/")&&req.method==="GET")return handleMedia(req,env,decodeURIComponent(url.pathname.slice(7)));
+      // Serve website pages and static assets before enforcing POST-only API routes.
+      if((req.method==="GET"||req.method==="HEAD")&&!url.pathname.startsWith("/api/"))return env.ASSETS.fetch(req);
       if(req.method!=="POST")return json({error:"Method not allowed."},405,env.ALLOWED_ORIGIN);
       if(url.pathname==="/api/action")return handleAction(req,env,await req.json());
       if(url.pathname==="/api/query")return handleQuery(req,env,await req.json());
       if(url.pathname==="/api/storage/upload")return handleUpload(req,env);
-      if(req.method==="GET"||req.method==="HEAD")return env.ASSETS.fetch(req);
       return json({error:"Not found."},404,env.ALLOWED_ORIGIN);
     }catch(e:any){
       console.error("JTNAAN public API error",e);
