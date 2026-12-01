@@ -20,6 +20,12 @@ check(publicResult.data.length>0,"Imported church records were not returned by t
 check(!publicResult.data.some(r=>["funds","admins","activity","notifications","prayers"].includes(r.collection)),"Public read leaked a restricted collection.");
 const publicJson=JSON.stringify(publicResult.data);
 check(!publicJson.includes("sbrnofctchqotcjteqxr.supabase.co"),"Public API response still contains a legacy Supabase Storage URL.");
+const forgedSync=await fetch(base+"/api/query",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({table:"church_records",op:"upsert",rows:{collection:"comments",id:"sync:funds:smoke",data:{_realCollection:"funds",_realId:"smoke",payload:{amount:999999}}}})});
+check(forgedSync.status===403,"Anonymous users must not write privileged fallback sync records.");
+const forgedAdminWrite=await fetch(base+"/api/query",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({table:"church_records",op:"upsert",rows:{collection:"admins",id:"smoke",data:{password:"not-stored"}}})});
+check(forgedAdminWrite.status===403,"Generic API must reject all administrator record writes.");
+const unauthDelete=await fetch(base+"/api/query",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({table:"church_records",op:"delete",filters:[{column:"collection",op:"eq",value:"social"},{column:"id",op:"eq",value:"smoke"}]})});
+check(unauthDelete.status===401,"Unauthenticated record deletion must be rejected.");
 const legacyAdminRead=await fetch(base+"/api/query",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({table:"church_records",op:"select",filters:[{column:"collection",op:"eq",value:"admins"}],limit:100})});
 const legacyAdminResult=await readJson(legacyAdminRead,"Legacy admin record read");
 check(legacyAdminRead.ok&&Array.isArray(legacyAdminResult.data)&&legacyAdminResult.data.length===0,"Legacy admin credential records must never be returned by the generic API.");
