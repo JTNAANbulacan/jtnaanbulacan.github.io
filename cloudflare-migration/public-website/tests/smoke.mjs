@@ -18,6 +18,11 @@ const publicResult=await readJson(publicRead,"Public record read");
 check(publicRead.ok&&!publicResult.error&&Array.isArray(publicResult.data),"Public record read failed.");
 check(publicResult.data.length>0,"Imported church records were not returned by the public read.");
 check(!publicResult.data.some(r=>["funds","admins","activity","notifications","prayers"].includes(r.collection)),"Public read leaked a restricted collection.");
+const legacyAdminRead=await fetch(base+"/api/query",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({table:"church_records",op:"select",filters:[{column:"collection",op:"eq",value:"admins"}],limit:100})});
+const legacyAdminResult=await readJson(legacyAdminRead,"Legacy admin record read");
+check(legacyAdminRead.ok&&Array.isArray(legacyAdminResult.data)&&legacyAdminResult.data.length===0,"Legacy admin credential records must never be returned by the generic API.");
+const adminListResponse=await fetch(base+"/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"list_admins"})});
+check(adminListResponse.status===401,"Admin account listing must require authentication.");
 const hasCredentialKey=value=>Array.isArray(value)?value.some(hasCredentialKey):!!value&&typeof value==="object"?Object.entries(value).some(([key,item])=>/password|access.?token|refresh.?token|secret|api.?key|service.?role|private.?key/i.test(key)||hasCredentialKey(item)):false;
 check(!publicResult.data.some(r=>r.collection==="settings"&&hasCredentialKey(r.data)),"Public settings response exposed a credential-like field.");
 
