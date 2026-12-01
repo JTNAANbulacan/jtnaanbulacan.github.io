@@ -345,8 +345,13 @@ async function handleUpload(req:Request,env:Env){
   return json({ok:true,key,publicUrl:env.PUBLIC_API_URL+"/media/"+key},200,env.ALLOWED_ORIGIN);
 }
 async function handleMedia(req:Request,env:Env,key:string){
+  if(key.startsWith("private/")){
+    const admin=await adminForToken(env,bearer(req));
+    if(!admin)return text("Unauthorized",401,{"Cache-Control":"no-store"});
+  }
   const obj=await env.MEDIA.get(key);if(!obj)return text("Not found",404,{"Cache-Control":"no-store"});
-  const headers=new Headers();obj.writeHttpMetadata(headers);headers.set("etag",obj.httpEtag);headers.set("Cache-Control","public, max-age=31536000, immutable");
+  const headers=new Headers();obj.writeHttpMetadata(headers);headers.set("etag",obj.httpEtag);
+  headers.set("Cache-Control",key.startsWith("private/")?"private, no-store":"public, max-age=31536000, immutable");
   return new Response(obj.body,{headers});
 }
 
