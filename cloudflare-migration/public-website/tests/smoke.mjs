@@ -31,5 +31,9 @@ check(loginResponse.status===401,"Invalid login should be rejected with HTTP 401
 
 const uploadResponse=await fetch(base+"/api/storage/upload",{method:"POST",body:new FormData()});
 check(uploadResponse.status===401,"Unauthenticated media upload should be rejected with HTTP 401.");
+const privateMediaResponse=await fetch(base+"/media/private/jtnaanbulacan-github-io/not-a-real-file",{cache:"no-store"});
+check(privateMediaResponse.status===401,"Private R2 media must require an authenticated admin session.");
+const missingPublicMedia=await fetch(base+"/media/__jtnaan_staging_smoke_missing__",{cache:"no-store"});
+check(missingPublicMedia.status===404,"Missing public R2 media should return HTTP 404.");
 
 console.log("PASS: health/schema, public read restrictions, invalid-login rejection, unauthenticated-upload rejection.");
