@@ -1,0 +1,96 @@
+name: JTNAAN public website — production Worker repair (no data import)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type REPAIR-PRODUCTION to redeploy the public website Worker without changing D1 data."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jtnaan-public-production
+  cancel-in-progress: false
+
+jobs:
+  repair-production-worker:
+    if: ${{ inputs.confirm == 'REPAIR-PRODUCTION' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare-migration/public-website
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      API_BASE: https://jtnaan-public-api-production.raldmcihomes01.workers.dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: migration/jtnaan-public-production-prep
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate production resource identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          grep -q '7aefd872-6eac-46d7-a528-10d931c099d0' wrangler.production.toml
+          grep -q 'jtnaan-church-media-production' wrangler.production.toml
+          grep -q 'run_worker_first = ["/health", "/api/\*", "/media/\*"]' wrangler.production.toml
+      - name: Install Worker dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build production website assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf production-assets
+          mkdir -p production-assets
+          cp -a ../../jtnaan-web-page/. production-assets/
+          find production-assets -type f -print0 | xargs -0 sed -i 's#https://jtnaan-public-api-staging.raldmcihomes01.workers.dev#https://jtnaan-public-api-production.raldmcihomes01.workers.dev#g'
+          if grep -R 'jtnaan-public-api-staging' production-assets; then
+            echo "::error::Staging API URL remains in production assets."
+            exit 1
+          fi
+      - name: Validate production Worker bundle
+        run: npx --yes wrangler@4.169.1 deploy --dry-run --outdir=dist --config wrangler.production.toml
+      - name: Deploy production Worker and website assets (no D1 import or writes)
+        run: npx --yes wrangler@4.169.1 deploy --config wrangler.production.toml --message "JTNAAN public website production route repair"
+      - name: Diagnose production health response
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const base = process.env.API_BASE;
+          let last;
+          for (let attempt = 1; attempt <= 5; attempt++) {
+            const response = await fetch(base + "/health", { cache: "no-store" });
+            const body = await response.text();
+            console.log(JSON.stringify({
+              attempt,
+              status: response.status,
+              contentType: response.headers.get("content-type"),
+              finalUrl: response.url,
+              bodyPreview: body.slice(0, 500)
+            }));
+            let payload;
+            try { payload = JSON.parse(body); } catch {}
+            if (response.ok && payload?.ok === true && payload?.service === "jtnaan-public-api-production") {
+              console.log("Production health endpoint passed.", payload);
+              process.exit(0);
+            }
+            last = new Error("Health response was not the expected production JSON.");
+            await new Promise(resolve => setTimeout(resolve, 3000));
+          }
+          throw last;
+          NODE
+      - name: Run read-only production API and security smoke checks
+        run: node tests/smoke.mjs
+      - name: Verify production D1 counts without modifying data
+        run: |
+          npx --yes wrangler@4.169.1 d1 execute jtnaan-public-production --remote --config wrangler.production.toml --command="SELECT 'church_records' AS table_name, COUNT(*) AS row_count FROM church_records UNION ALL SELECT 'admin_accounts', COUNT(*) FROM admin_accounts UNION ALL SELECT 'auth_users', COUNT(*) FROM auth_users UNION ALL SELECT 'registrations', COUNT(*) FROM registrations;"
+          npx --yes wrangler@4.169.1 d1 execute jtnaan-public-production --remote --config wrangler.production.toml --command="SELECT COUNT(*) AS unlinked_admins FROM admin_accounts a LEFT JOIN auth_users u ON u.id=a.auth_user_id WHERE a.auth_user_id IS NULL OR u.id IS NULL;"
