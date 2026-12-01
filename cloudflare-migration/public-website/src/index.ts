@@ -351,6 +351,7 @@ async function handleMedia(req:Request,env:Env,key:string){
   }
   const obj=await env.MEDIA.get(key);if(!obj)return text("Not found",404,{"Cache-Control":"no-store"});
   const headers=new Headers();obj.writeHttpMetadata(headers);headers.set("etag",obj.httpEtag);
+  headers.set("Access-Control-Allow-Origin",env.ALLOWED_ORIGIN==="*"?"*":(req.headers.get("Origin")||env.ALLOWED_ORIGIN));headers.set("Vary","Origin");
   headers.set("Cache-Control",key.startsWith("private/")?"private, no-store":"public, max-age=31536000, immutable");
   return new Response(obj.body,{headers});
 }
@@ -366,8 +367,8 @@ export default {
         const count=Number(db?.tables_count)||0,ready=count===8;
         return json({ok:ready,service:"jtnaan-public-api-staging",d1_tables:count,expected_tables:8,r2:"bound",schema_ready:ready},ready?200:503,env.ALLOWED_ORIGIN);
       }
-      if(url.pathname.startsWith("/media/")&&req.method==="GET")return handleMedia(req,env,decodeURIComponent(url.pathname.slice(7)));
       if(origin&&env.ALLOWED_ORIGIN!=="*"&&origin!==env.ALLOWED_ORIGIN)return json({error:"Origin not allowed."},403,"null");
+      if(url.pathname.startsWith("/media/")&&req.method==="GET")return handleMedia(req,env,decodeURIComponent(url.pathname.slice(7)));
       if(req.method!=="POST")return json({error:"Method not allowed."},405,env.ALLOWED_ORIGIN);
       if(url.pathname==="/api/action")return handleAction(req,env,await req.json());
       if(url.pathname==="/api/query")return handleQuery(req,env,await req.json());
