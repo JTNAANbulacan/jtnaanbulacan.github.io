@@ -25,7 +25,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="JTNAAN App">
 
-<!-- Supabase Real-Time Cloud SDK -->
+<!-- Cloudflare Real-Time Cloud SDK -->
 
 <!-- JSZip for Backup Packages -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -697,12 +697,10 @@ body.vle-on #main *{cursor:crosshair}
 <script>
 // ==========================================
 /* JTNAAN Cloudflare API client.
-   Keeps the existing app's small Supabase-client surface while moving
+   Keeps the existing app's small Cloudflare-client surface while moving
    records, administrator sessions, and media to the isolated Worker. */
 const API_URL = "https://jtnaan-public-api-staging.raldmcihomes01.workers.dev";
-let SUPABASE_URL = API_URL;
-let SUPABASE_ANON = "";
-let supabaseClient = null;
+let cloudClient = null;
 
 function cfToken(){ return localStorage.getItem("jt_cf_session_token") || ""; }
 async function cfRequest(path,body,token=cfToken()){
@@ -777,9 +775,9 @@ function createCloudflareClient(){
   };
   return client;
 }
-function initSupabaseClient(){
+function initCloudflareClient(){
   try{
-    supabaseClient=createCloudflareClient();
+    cloudClient=createCloudflareClient();
     console.log("Cloudflare staging API client initialized.");
     setupRealtimeSync();
   }catch(e){
@@ -787,10 +785,10 @@ function initSupabaseClient(){
     showErrorNotification("Cloud connection failed: "+e.message);
   }
 }
-function isCloudConnected(){return !!supabaseClient;}
+function isCloudConnected(){return !!cloudClient;}
 
 async function secureAdminRequest(body,requireSession=true){
-  if(!supabaseClient)throw new Error("Cloud connection is unavailable.");
+  if(!cloudClient)throw new Error("Cloud connection is unavailable.");
   const token=requireSession?cfToken():"";
   if(requireSession&&!token)throw new Error("Please log in again.");
   const result=await cfRequest("/api/action",body,token);
@@ -807,15 +805,15 @@ async function refreshAdminAccounts(){
   }catch(error){console.warn("Admin account list could not be refreshed:",error);}
 }
 async function restoreAdminSession(){
-  if(!supabaseClient)return;
-  const {data:{session}}=await supabaseClient.auth.getSession();
+  if(!cloudClient)return;
+  const {data:{session}}=await cloudClient.auth.getSession();
   if(!session){me=null;admin=false;localStorage.setItem("jt_active_session","null");return;}
   try{
     const result=await secureAdminRequest({action:"session"});
     me=result.admin;admin=true;
     localStorage.setItem("jt_active_session",JSON.stringify(me));
   }catch(err){
-    await supabaseClient.auth.signOut();
+    await cloudClient.auth.signOut();
     me=null;admin=false;localStorage.setItem("jt_active_session","null");
     console.warn("Admin session validation failed:",err);
   }
@@ -856,14 +854,14 @@ function notificationsView(){
  return '<h2>NOTIFICATION CENTER</h2><p class="mu">New submissions and admin alerts.</p>'+rows.map(n=>'<div class="card" style="margin:6px 0"><b>'+ex(n.title)+'</b><div>'+ex(n.message)+'</div><div class="mu">'+new Date(n.createdAt).toLocaleString()+'</div></div>').join("")||'<p class="mu">No notifications yet.</p>';
 }
 function logAdminActivity(action,collection,id){
- if(!me||collection==="activity"||collection==="notifications"||!supabaseClient)return;
+ if(!me||collection==="activity"||collection==="notifications"||!cloudClient)return;
  const a={id:"log_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,6),actor:me.name||me.username,action,collection,recordId:String(id||""),createdAt:Date.now()};
  D.activity=D.activity||[];D.activity.unshift(a);D.activity=D.activity.slice(0,500);
- supabaseClient.from("church_records").upsert({collection:"activity",id:a.id,data:a,updated_at:new Date().toISOString()}).then(()=>{}).catch(()=>{});
+ cloudClient.from("church_records").upsert({collection:"activity",id:a.id,data:a,updated_at:new Date().toISOString()}).then(()=>{}).catch(()=>{});
 }
 async function createAdminNotification(title,message,section){
  const n={id:"notice_"+Date.now().toString(36),title,message,section,createdAt:Date.now()};D.notifications=D.notifications||[];D.notifications.unshift(n);
- if(supabaseClient)await supabaseClient.from("church_records").upsert({collection:"notifications",id:n.id,data:n,updated_at:new Date().toISOString()});
+ if(cloudClient)await cloudClient.from("church_records").upsert({collection:"notifications",id:n.id,data:n,updated_at:new Date().toISOString()});
 }
 function maintenanceSettings(){return (D.settings||[]).find(x=>x.id==="maintenance")||{enabled:false};}
 function applyMaintenanceMode(){
@@ -1134,25 +1132,25 @@ function setFbViewMode(m){
   render();
 }
 
-// Single Source of Truth: Push directly to Supabase
-// Single Source of Truth: Push directly to Supabase with resilient fallback
+// Single Source of Truth: Push directly to Cloudflare
+// Single Source of Truth: Push directly to Cloudflare with resilient fallback
 async function syncRecordToCloud(collection, id, dataObj){
-  if(!supabaseClient){
+  if(!cloudClient){
     return false;
   }
   try {
-    const { error } = await supabaseClient.from('church_records').upsert({
+    const { error } = await cloudClient.from('church_records').upsert({
       collection: collection,
       id: String(id),
       data: dataObj,
       updated_at: new Date().toISOString()
     });
     if(error){
-      console.warn("Supabase upsert note:", error);
+      console.warn("Cloudflare upsert note:", error);
       // Fallback channel for collections restricted by RLS (e.g. settings, funds)
       try {
         const fallbackId = `sync:${collection}:${id}`;
-        const { error: fbErr } = await supabaseClient.from('church_records').upsert({
+        const { error: fbErr } = await cloudClient.from('church_records').upsert({
           collection: 'comments',
           id: fallbackId,
           data: { _realCollection: collection, _realId: String(id), payload: dataObj },
@@ -1168,7 +1166,7 @@ async function syncRecordToCloud(collection, id, dataObj){
     // Also mirror to fallback copy so all devices receive updates seamlessly
     try {
       if(collection === "settings" || collection === "funds"){
-        await supabaseClient.from('church_records').upsert({
+        await cloudClient.from('church_records').upsert({
           collection: 'comments',
           id: `sync:${collection}:${id}`,
           data: { _realCollection: collection, _realId: String(id), payload: dataObj },
@@ -1185,15 +1183,15 @@ async function syncRecordToCloud(collection, id, dataObj){
 }
 
 async function deleteRecordFromCloud(collection, id){
-  if(!supabaseClient) return false;
+  if(!cloudClient) return false;
   try {
-    const { error } = await supabaseClient.from('church_records').delete().match({
+    const { error } = await cloudClient.from('church_records').delete().match({
       collection: collection,
       id: String(id)
     });
     // Also remove from fallback channel if present
     try {
-      await supabaseClient.from('church_records').delete().match({
+      await cloudClient.from('church_records').delete().match({
         collection: 'comments',
         id: `sync:${collection}:${id}`
       });
@@ -1205,13 +1203,13 @@ async function deleteRecordFromCloud(collection, id){
   }
 }
 
-// Fetch Latest Data Directly from Supabase
+// Fetch Latest Data Directly from Cloudflare
 async function fetchAllFromCloud(silent = false){
-  if(!supabaseClient) return;
+  if(!cloudClient) return;
   try {
-    const { data, error } = await supabaseClient.from('church_records').select('*');
+    const { data, error } = await cloudClient.from('church_records').select('*');
     if(error){
-      console.warn("Supabase fetch notice:", error);
+      console.warn("Cloudflare fetch notice:", error);
       return;
     }
     
@@ -1420,7 +1418,7 @@ async function fetchAllFromCloud(silent = false){
 }
 
 async function seedCloudDatabase(){
-  if(!supabaseClient) return;
+  if(!cloudClient) return;
   const rows = [];
   Object.keys(churchData).forEach(coll => {
     (churchData[coll] || []).forEach(item => {
@@ -1453,7 +1451,7 @@ async function seedCloudDatabase(){
 
   if(rows.length > 0){
     try {
-      await supabaseClient.from('church_records').upsert(rows);
+      await cloudClient.from('church_records').upsert(rows);
       await fetchAllFromCloud(true);
     } catch(err) {
       console.warn("Seed note:", err);
@@ -1463,9 +1461,9 @@ async function seedCloudDatabase(){
 
 // Realtime Listener
 function setupRealtimeSync(){
-  if(!supabaseClient) return;
+  if(!cloudClient) return;
   try {
-    supabaseClient.channel('realtime:church_records')
+    cloudClient.channel('realtime:church_records')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'church_records' }, () => {
         fetchAllFromCloud(true);
       })
@@ -1476,15 +1474,15 @@ function setupRealtimeSync(){
 }
 
 document.addEventListener("visibilitychange", () => {
-  if(!document.hidden && supabaseClient){
+  if(!document.hidden && cloudClient){
     fetchAllFromCloud(true);
   }
 });
 window.addEventListener("focus", () => {
-  if(supabaseClient) fetchAllFromCloud(true);
+  if(cloudClient) fetchAllFromCloud(true);
 });
 setInterval(() => {
-  if(!document.hidden && supabaseClient){
+  if(!document.hidden && cloudClient){
     fetchAllFromCloud(true);
     loadDailyBibleContent();
   }
@@ -1534,7 +1532,7 @@ async function handleBgUpload(ev){
   const f = ev.target.files[0];
   if(!f) return;
   try {
-    const publicUrl = await uploadMediaToSupabase(f, "backgrounds", 1600, 0.82);
+    const publicUrl = await uploadMediaToCloudflare(f, "backgrounds", 1600, 0.82);
     D.settings = (D.settings||[]).filter(x => x.id !== "bg").concat([{id:"bg", url: publicUrl}]);
     await syncRecordToCloud("settings", "bg", { url: publicUrl });
     applyBackground();
@@ -1596,7 +1594,7 @@ async function handleLogoUpload(ev){
   const f = ev.target.files[0];
   if(!f) return;
   try {
-    const publicUrl = await uploadMediaToSupabase(f, "logos", 500, 0.85);
+    const publicUrl = await uploadMediaToCloudflare(f, "logos", 500, 0.85);
     D.settings = (D.settings||[]).filter(x => x.id !== "logo").concat([{id:"logo", url: publicUrl}]);
     await syncRecordToCloud("settings", "logo", { url: publicUrl });
     renderLogo();
@@ -1607,10 +1605,10 @@ async function handleLogoUpload(ev){
   }
 }
 
-async function uploadMediaToSupabase(file, folder = "uploads", maxDim = 1200, quality = 0.78){
-  if(!supabaseClient){
+async function uploadMediaToCloudflare(file, folder = "uploads", maxDim = 1200, quality = 0.78){
+  if(!cloudClient){
     showErrorNotification("Database is not connected. Media cannot be uploaded.");
-    throw new Error("Supabase is not connected.");
+    throw new Error("Cloudflare is not connected.");
   }
   
   const blob = await compressImageToBlob(file, maxDim, quality);
@@ -1618,7 +1616,7 @@ async function uploadMediaToSupabase(file, folder = "uploads", maxDim = 1200, qu
   const cleanExt = (ext.length <= 4) ? ext : 'jpg';
   const filePath = `${folder}/${Date.now()}_${Math.random().toString(36).slice(2,7)}.${cleanExt}`;
 
-  const { data, error } = await supabaseClient.storage
+  const { data, error } = await cloudClient.storage
     .from('church-media')
     .upload(filePath, blob, {
       contentType: blob.type || 'image/jpeg',
@@ -1626,12 +1624,12 @@ async function uploadMediaToSupabase(file, folder = "uploads", maxDim = 1200, qu
     });
 
   if(error){
-    console.error("Supabase Storage Error:", error);
+    console.error("Cloudflare Storage Error:", error);
     showErrorNotification(`Storage upload failed: ${error.message}. Ensure 'church-media' bucket exists and is public.`);
     throw error;
   }
 
-  const { data: publicUrlData } = supabaseClient.storage
+  const { data: publicUrlData } = cloudClient.storage
     .from('church-media')
     .getPublicUrl(filePath);
 
@@ -1708,7 +1706,7 @@ function tabs(){
 function openCloudConfigModal(){
   $("#mb").innerHTML = `
     <h3 style="margin-top:0">☁ Cloudflare Website Database</h3>
-    <p class="mu">This website is configured to use its dedicated Cloudflare D1, R2, and Worker staging services. No Supabase keys are needed in the browser.</p>
+    <p class="mu">This website is configured to use its dedicated Cloudflare D1, R2, and Worker staging services. No Cloudflare keys are needed in the browser.</p>
     <div style="padding:12px;border:1px solid var(--bd);border-radius:10px;overflow-wrap:anywhere">
       <b>API endpoint</b><br><span class="mu">${e(API_URL)}</span>
     </div>
@@ -2134,7 +2132,7 @@ async function saveEditedText(){
 
   showSuccessNotification("Text saved and updated live! Click again anytime to re-edit.");
 
-  // 6. Background cloud sync to Supabase (non-blocking)
+  // 6. Background cloud sync to Cloudflare (non-blocking)
   syncRecordToCloud("settings", "texts", { map: curMap }).catch(err => {
     console.warn("Background text sync notice:", err);
   });
@@ -2422,7 +2420,7 @@ async function saveFormData(c, id){
         const upList = [];
         const files = Array.from(phInput.files).slice(0, F.max || 6);
         for(const f of files){
-          const pUrl = await uploadMediaToSupabase(f, c === 'fbposts' ? 'facebook-posts' : 'gallery', 1200, 0.78);
+          const pUrl = await uploadMediaToCloudflare(f, c === 'fbposts' ? 'facebook-posts' : 'gallery', 1200, 0.78);
           upList.push(pUrl);
         }
         item.photos = upList;
@@ -2436,7 +2434,7 @@ async function saveFormData(c, id){
 
     const ph = $("#f_photo");
     if(ph && ph.files[0]){
-      item.photo = await uploadMediaToSupabase(ph.files[0], c, 1000, 0.78);
+      item.photo = await uploadMediaToCloudflare(ph.files[0], c, 1000, 0.78);
     } else if(id) {
       const old = (D[c]||[]).find(y => y.id === id) || {};
       if(old.photo) item.photo = old.photo;
@@ -2465,7 +2463,7 @@ async function saveFormData(c, id){
     if(ok && (c==="fbposts" || c==="events")) await createAdminNotification(c==="fbposts"?"Facebook post saved":"Event announcement saved",item.title||item.caption||"A new item was added.",c==="fbposts"?"dashboard":"events");
     closeModal();
     render();
-    if(ok) showSuccessNotification("Changes saved live to Supabase and synced across all devices!");
+    if(ok) showSuccessNotification("Changes saved live to Cloudflare and synced across all devices!");
   } catch(err) {
     showErrorNotification("Save error: " + err.message);
     if(btn){ btn.disabled = false; btn.textContent = "Save & Sync Live"; }
@@ -2807,7 +2805,7 @@ async function saveMonthlyTopic(){
     const previous=(D.settings||[]).find(x=>x.id==="topic_month")||{};
     let photo=previous.photo||"";
     const file=$("#topic_month_photo")?.files?.[0];
-    if(file)photo=await uploadMediaToSupabase(file,"monthly-topic",1800,0.84);
+    if(file)photo=await uploadMediaToCloudflare(file,"monthly-topic",1800,0.84);
     if($("#topic_month_remove_photo")?.checked)photo="";
     const data={month:month.toUpperCase(),caption,photo,updatedAt:Date.now()};
     const ok=await syncRecordToCloud("settings","topic_month",data);
@@ -2831,9 +2829,9 @@ function dash(){
   ${can("dashboard") ? `
     <div class="cloud-status-banner ${cloudOk ? 'online' : ''}">
       <div>
-        <b>${cloudOk ? '☁ Supabase Database: Live & Syncing to All Devices' : '⚠️ Cloud Database Not Connected (Using Offline Fallback)'}</b>
+        <b>${cloudOk ? '☁ Cloudflare Database: Live & Syncing to All Devices' : '⚠️ Cloud Database Not Connected (Using Offline Fallback)'}</b>
         <div class="mu" style="font-size:.85rem;margin-top:2px">
-          ${cloudOk ? 'All updates saved here automatically appear in real time on mobile phones, tablets, and visitors worldwide.' : 'Edits are not broadcasting. Paste your Supabase URL & Anon Key into the code or click the button below to connect.'}
+          ${cloudOk ? 'All updates saved here automatically appear in real time on mobile phones, tablets, and visitors worldwide.' : 'Edits are not broadcasting. Paste your Cloudflare URL & Anon Key into the code or click the button below to connect.'}
         </div>
       </div>
       <button class="btn sm ${cloudOk ? '' : 'gold'}" onclick="openCloudConfigModal()">${cloudOk ? 'Database Settings' : 'Connect Cloud Now'}</button>
@@ -2998,7 +2996,7 @@ function queueDlCloudSync(myCounts, nextAggregate){
   if(dlSyncTimer) clearTimeout(dlSyncTimer);
   dlSyncTimer = setTimeout(async () => {
     dlSyncTimer = null;
-    if(!supabaseClient) return;
+    if(!cloudClient) return;
     const uid = getCommenterId();
     try {
       // 1. Save THIS user's personal click tally under unique row in downloads collection
@@ -3010,7 +3008,7 @@ function queueDlCloudSync(myCounts, nextAggregate){
       });
 
       // 2. Also keep the aggregate settings row updated with the latest high-water mark
-      const { data } = await supabaseClient.from("church_records").select("data").eq("collection", "settings").eq("id", "dl").maybeSingle();
+      const { data } = await cloudClient.from("church_records").select("data").eq("collection", "settings").eq("id", "dl").maybeSingle();
       const cloudBase = (data && data.data) ? data.data : { android: DL_BASE.android, ios: DL_BASE.ios };
       const finalUpd = {
         android: Math.max(+cloudBase.android || 0, nextAggregate.android),
@@ -3114,9 +3112,9 @@ async function adminResetDownloadCount(){
   localStorage.setItem("jt_all_dl_counts", JSON.stringify(DL_BASE));
   D.settings = (D.settings || []).filter(x => x.id !== "dl").concat([{ id: "dl", ...DL_BASE }]);
   paintDlCounts();
-  if(supabaseClient){
+  if(cloudClient){
     try {
-      await supabaseClient.from("church_records").delete().eq("collection", "downloads");
+      await cloudClient.from("church_records").delete().eq("collection", "downloads");
       await syncRecordToCloud("settings", "dl", DL_BASE);
     } catch(e){}
   }
@@ -3139,7 +3137,7 @@ async function adminSetDownloadCount(){
   D.settings = (D.settings || []).filter(x => x.id !== "dl").concat([{ id: "dl", ...upd }]);
   localStorage.setItem("jt_all_dl_counts", JSON.stringify(upd));
   paintDlCounts();
-  if(supabaseClient){
+  if(cloudClient){
     await syncRecordToCloud("settings", "dl", upd);
   }
   showSuccessNotification("Download counts updated.");
@@ -3524,7 +3522,7 @@ function queueReactionCloudSync(key, userCounts){
       counts: userCounts,
       updated_at: new Date().toISOString()
     });
-    // 2. Also keep the post aggregate row up to date in Supabase
+    // 2. Also keep the post aggregate row up to date in Cloudflare
     if(R[key]){
       await syncRecordToCloud("reactions", key, R[key]);
     }
@@ -3617,10 +3615,10 @@ async function resetPostReactions(key){
   localStorage.removeItem("jt_my_rx_counts_" + key);
   try { localStorage.setItem("jt_all_rx", JSON.stringify(R)); } catch(e){}
   render();
-  if(supabaseClient){
+  if(cloudClient){
     try {
-      await supabaseClient.from("church_records").delete().eq("collection", "reactions").eq("id", key);
-      await supabaseClient.from("church_records").delete().eq("collection", "reactions").like("id", key + "|%");
+      await cloudClient.from("church_records").delete().eq("collection", "reactions").eq("id", key);
+      await cloudClient.from("church_records").delete().eq("collection", "reactions").like("id", key + "|%");
     } catch(err){ showErrorNotification("Could not reset reactions: " + err.message); return; }
   }
   showSuccessNotification("Reactions reset.");
@@ -4470,20 +4468,20 @@ const QUIZ_BANK = [
   }
 ];
 
-// ----- Shared AI-generated daily Bible content (stored centrally in Supabase) -----
+// ----- Shared AI-generated daily Bible content (stored centrally in Cloudflare) -----
 let dailyBibleContent = null;
 let dailyBibleLoadedFor = "";
 let dailyBibleLoadPromise = null;
 
 async function loadDailyBibleContent(force = false){
-  if(!supabaseClient) return false;
+  if(!cloudClient) return false;
   const dayKey = phDayKey();
   if(!force && dailyBibleLoadedFor === dayKey && dailyBibleContent) return true;
   if(dailyBibleLoadPromise) return dailyBibleLoadPromise;
 
   dailyBibleLoadPromise = (async () => {
     try{
-      const { data, error } = await supabaseClient
+      const { data, error } = await cloudClient
         .from("daily_bible_content")
         .select("day_key, content, image_url")
         .eq("day_key", dayKey)
@@ -5355,7 +5353,7 @@ async function deleteRecord(c, id){
 }
 
 async function handleLogout(){
-  if(supabaseClient) await supabaseClient.auth.signOut();
+  if(cloudClient) await cloudClient.auth.signOut();
   me = null;
   admin = false;
   localStorage.setItem("jt_active_session", "null");
@@ -5436,7 +5434,7 @@ async function initApp(){
   applyCustomTexts();
   render();
   applyCustomTexts();
-  initSupabaseClient();
+  initCloudflareClient();
   await restoreAdminSession();
   await fetchAllFromCloud(true);
   await refreshAdminAccounts();
@@ -5662,7 +5660,7 @@ function applyVisualLayout(){
 }
 function startVisualLayoutEditor(){
   if(!isAdminMart()) return alert("Only Admin Mart can edit the global website layout.");
-  if(!supabaseClient) return alert("Connect to the cloud first. Global layout publishing requires the Supabase connection.");
+  if(!cloudClient) return alert("Connect to the cloud first. Global layout publishing requires the Cloudflare connection.");
   if(TE) toggleTextEditMode();
   visualLayoutDraft=JSON.parse(JSON.stringify(getVisualLayout()));
   document.body.classList.add("vle-on");
@@ -5762,7 +5760,7 @@ async function saveVisualLayout(){
   if(!isAdminMart()) return alert("Only Admin Mart can publish the website layout.");
   const payload={items:visualLayoutDraft||{},updatedAt:Date.now(),updatedBy:me.name||"Admin Mart"};
   const ok=await syncRecordToCloud("settings","visual_layout",payload);
-  if(!ok) return alert("Could not publish the layout. Please check your internet and Supabase connection, then try again.");
+  if(!ok) return alert("Could not publish the layout. Please check your internet and Cloudflare connection, then try again.");
   D.settings=(D.settings||[]).filter(x=>x.id!=="visual_layout").concat([{id:"visual_layout",...payload}]);
   closeVisualLayoutEditor();applyVisualLayout();render();
   showSuccessNotification("Website layout published. The saved changes now apply across visitors' devices.");
