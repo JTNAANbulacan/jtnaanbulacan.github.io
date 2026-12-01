@@ -797,6 +797,15 @@ async function secureAdminRequest(body,requireSession=true){
   if(result.session_token)localStorage.setItem("jt_cf_session_token",result.session_token);
   return result;
 }
+async function refreshAdminAccounts(){
+  if(!me||!cfToken())return;
+  try{
+    const result=await secureAdminRequest({action:"list_admins"});
+    if(Array.isArray(result.admins)){
+      AL=result.admins.map(a=>({id:a.id,name:a.name,username:a.username,owner:!!a.owner,perms:Array.isArray(a.perms)?a.perms:[],active:!!a.active,created_at:a.created_at}));
+    }
+  }catch(error){console.warn("Admin account list could not be refreshed:",error);}
+}
 async function restoreAdminSession(){
   if(!supabaseClient)return;
   const {data:{session}}=await supabaseClient.auth.getSession();
@@ -5240,7 +5249,7 @@ function openAdminModal(id){
       <div class="mu" style="margin-top:8px">Username:</div>
       <input id="adm_username" maxlength="40" autocomplete="off" value="${e(a.username || "")}" placeholder="e.g. Admin05">
       
-      <div class="mu" style="margin-top:8px">Password ${nw ? "(required)" : "(leave blank to keep current password)"}:</div>
+      <div class="mu" style="margin-top:8px">${nw ? "Set initial password (minimum 12 characters):" : "New password (optional; minimum 12 characters):"}</div>
       <input id="adm_password" type="password" autocomplete="new-password">
       <label class="chk"><input type="checkbox" onchange="$('#adm_password').type = this.checked ? 'text' : 'password'"> Show password</label>
 
@@ -5275,72 +5284,54 @@ async function saveAdminRecord(id){
   if(!isAdminMart()) return alert("Only Admin Mart can manage admin accounts.");
   const nw = id === "_new";
   const name = $("#adm_name").value.trim();
-  const username = $("#adm_username").value.trim();
+  const username = $("#adm_username").value.trim().toLowerCase();
   const password = $("#adm_password").value;
   const errEl = $("#adm_error");
   const btn = $("#btn-save-admin");
-
-  if(!name || !username){
-    errEl.textContent = "Please fill in both name and username.";
+  if(!name || username.length<3){
+    errEl.textContent = "Please enter an admin name and a username of at least 3 characters.";
     return;
   }
-  if(nw && !password){
-    errEl.textContent = "Please enter a password for the new admin.";
+  if((nw && password.length<12) || (password && password.length<12)){
+    errEl.textContent = "Use a password with at least 12 characters.";
     return;
   }
-
   const existing = (AL || []).find(x => x.id === id);
-  const isOwner = existing ? !!existing.owner : false;
-  const perms = isOwner ? Object.keys(PL) : Array.from(document.querySelectorAll("[data-adp]:checked")).map(i => i.dataset.adp);
-
-  const adminObj = {
-    id: nw ? ("adm_" + Date.now().toString(36)) : id,
-    name: name,
-    username: username,
-    password: password ? password : (existing ? existing.password : ""),
-    owner: isOwner,
-    perms: perms
-  };
-
+  const perms = existing&&existing.owner ? Object.keys(PL) : Array.from(document.querySelectorAll("[data-adp]:checked")).map(i => i.dataset.adp);
   btn.disabled = true;
-  btn.textContent = "Saving to Cloud...";
-
+  btn.textContent = "Saving securely...";
   try {
-    AL = AL.filter(x => x.id !== adminObj.id);
-    AL.push(adminObj);
-
-    await syncRecordToCloud("admins", adminObj.id, adminObj);
-
-    if(me && me.id === adminObj.id){
-      me = adminObj;
-      localStorage.setItem("jt_active_session", JSON.stringify(me));
+    if(nw){
+      const created = await secureAdminRequest({action:"create_admin",name,username,permissions:perms});
+      const activated = await cfRequest("/api/action",{action:"bootstrap",token:created.setup_token,password},"");
+      if(!activated.ok)throw new Error("The new admin account was created but password setup did not complete. Contact the Super Admin to finish activation.");
+    }else{
+      await secureAdminRequest({action:"update_admin",id,name,username,permissions:perms});
+      if(password)await secureAdminRequest({action:"set_admin_password",id,password});
     }
-
+    await refreshAdminAccounts();
     closeModal();
     render();
-    showSuccessNotification("Admin account saved and synced to cloud!");
+    showSuccessNotification(nw ? "Admin account created securely." : "Admin account updated securely.");
   } catch(err) {
-    errEl.textContent = err.message;
+    errEl.textContent = err.message || "Admin account could not be saved.";
     btn.disabled = false;
     btn.textContent = "Save Admin";
   }
 }
-
 async function deleteAdminRecord(id){
   if(!isAdminMart()) return alert("Only Admin Mart can manage admin accounts.");
   const target = AL.find(a => a.id === id);
-  if(!target) return;
-  if(target.owner){
-    return alert("Cannot remove the Super Admin account (Admin Mart).");
-  }
-  if(confirm(`Remove admin account for "${target.name}" (${target.username})?`)){
-    AL = AL.filter(a => a.id !== id);
-    await deleteRecordFromCloud("admins", id);
-    render();
-    showSuccessNotification("Admin removed live from database!");
+  if(!target || target.owner) return;
+  if(confirm("Remove admin account for \""+target.name+"\" ("+target.username+")?")){
+    try{
+      await secureAdminRequest({action:"delete_admin",id});
+      await refreshAdminAccounts();
+      render();
+      showSuccessNotification("Admin account removed.");
+    }catch(error){showErrorNotification(error.message||"Admin account could not be removed.");}
   }
 }
-
 async function deleteRecord(c, id){
   if(!can(c)) return alert("You do not have permission to delete records in this section.");
   if(confirm("Are you sure you want to delete this record?")){
@@ -5401,6 +5392,7 @@ async function handleLoginSubmit(ev){
     me=result.admin;admin=true;
     localStorage.setItem("jt_active_session",JSON.stringify(me));
     await fetchAllFromCloud(true);
+    await refreshAdminAccounts();
     closeModal();render();showSuccessNotification(`Welcome back, ${me.name}!`);
   }catch(err){
     if(errorEl)errorEl.textContent=err.message||"Invalid username or password.";
@@ -5447,6 +5439,7 @@ async function initApp(){
   initSupabaseClient();
   await restoreAdminSession();
   await fetchAllFromCloud(true);
+  await refreshAdminAccounts();
   try {
     const savedView = localStorage.getItem("jt_last_view");
     const availableViews = tabs();
