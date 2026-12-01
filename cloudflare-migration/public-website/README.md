@@ -13,7 +13,7 @@ This is an isolated staging migration for the **public church website only**. It
 - Dedicated staging R2: `jtnaan-church-media-staging`.
 - Dedicated staging Worker: `jtnaan-public-api-staging`.
 
-The owner created the dedicated D1 and R2 resources. The D1 ID is configured in `wrangler.toml`. The staging Worker is deployed, the D1 schema is applied, and the staging smoke tests pass. No Supabase writes, source data copy, production cutover, or DNS change has occurred.
+The owner created the dedicated D1 and R2 resources. The D1 ID is configured in `wrangler.toml`. The staging Worker is deployed and the D1 schema is applied. Source records and administrator metadata were exported read-only and imported into staging D1; no writes were made to the source project. No production cutover or DNS change has occurred.
 
 ## Supabase source inventory (read-only)
 
@@ -77,15 +77,15 @@ Expected result: health/schema, public read restrictions, invalid-login rejectio
 
 If Cloudflare displays a different `workers.dev` hostname, update `PUBLIC_API_URL` in the Worker variables and `API_URL` in the staging frontend before testing.
 
-## Important parity gaps to resolve before data import/cutover
+## Remaining parity and security checks before cutover
 
-1. The current client adapter polls for updates; implement and verify push-based realtime or explicitly accept and test the polling delay.
-2. The frontend's existing administrator editor still writes its legacy `admins` collection record. Reconcile that UI with the Worker `admin_accounts` / bootstrap endpoints before declaring administrator management parity. Do not store newly entered passwords in `church_records`.
-3. The owner explicitly chose to skip all 28 legacy media objects. Re-upload the church logo, backgrounds, gallery photos, and devotion images through the new website after launch. Until re-uploaded, those media URLs will return 404 from the empty staging R2 bucket.
-4. Export and map all 200 `church_records`, four `admin_accounts`, four bootstrap tokens, and three auth users. Preserve IDs and permission assignments. Keep password hashes server-side only; never put them in Git.
-5. Confirm all four admin accounts are mapped correctly to auth users. Do not migrate active Supabase sessions or refresh tokens.
-6. Check all public/anonymous operations, admin role boundaries, CRUD behavior, file uploads, and mobile/desktop behavior against staging data.
-7. The current Worker implementation is a first compatibility layer and still requires integration tests against a representative copy of the source data before it can be considered production-ready.
+1. The client currently uses polling (a 12-second channel refresh plus a 25-second background refresh), not push-based realtime. Verify the practical delay on phones and desktop, or implement Durable Objects/WebSocket updates if polling is not acceptable.
+2. The administrator editor now uses protected Worker actions. Generic record writes, deletes, and non-owner reads are checked against per-section permissions; registration records require the Members permission. Verify every real admin role in a signed-in browser before production.
+3. The owner chose to skip all 28 old media objects. Re-upload the church logo, backgrounds, gallery photos, and devotion images through the website after launch. Their Cloudflare URLs will return 404 until those files are uploaded.
+4. The 200 records, 4 administrator rows, 4 bootstrap-token hashes, and 3 Auth users have been imported into staging D1. Verify all four account-to-auth mappings and test each account's login; do not migrate old sessions or refresh tokens.
+5. One legacy account path still uses a SHA-256 compatibility digest embedded in Worker source for first login. Replace this with a controlled one-time password-reset/bootstrap process before production, so no password-derived digest remains in public source code.
+6. Verify authenticated R2 upload and public retrieval, all public/admin features, role boundaries, CRUD behavior, registration, prayer requests, funds, and mobile/desktop behavior against staging data.
+7. Realtime polling is not equivalent to push realtime. Confirm it meets the church's needs before launch; no live production cutover is approved.
 
 ## Non-negotiable safeguards
 
@@ -111,7 +111,7 @@ If Cloudflare displays a different `workers.dev` hostname, update `PUBLIC_API_UR
 - [x] Create and verify an encrypted database/account export artifact before importing to D1 (run 46549562200; the artifact excludes media bytes).
 - [x] Media archive transfer intentionally skipped at the owner's direction; media will be re-uploaded manually through the website after it is opened.
 - [x] Import and verify 200 records, 4 admin accounts, 4 bootstrap-token hashes, and 3 Auth users into staging D1 after backup validation.
-- [ ] Complete feature-parity and device tests.
+- [x] Remove Supabase runtime references from the staging frontend and redirect old media URLs to the configured Cloudflare Worker endpoint.\n- [x] Add API checks for legacy URL leakage, privileged fallback-write rejection, and unauthenticated deletes.\n- [x] Add per-section authorization to generic D1 reads/writes/deletes and protect registration-list access.\n- [ ] Verify every administrator login and per-function permission in a browser.\n- [ ] Verify an authenticated R2 upload and public media retrieval.\n- [ ] Complete feature-parity and device tests.
 - [ ] Production cutover (requires separate explicit approval).
 
 The branch may be built as a Cloudflare Pages preview if preview branches are enabled. Check the deployment type in Cloudflare Pages before treating any preview as production.
