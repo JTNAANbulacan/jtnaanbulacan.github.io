@@ -158,7 +158,7 @@ Before enabling the workflow, verify these GitHub Actions secrets already exist 
 - `BACKUP_ENCRYPTION_PASSPHRASE`: private backup passphrase (24+ characters).
 - `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`: Cloudflare token authorized for the dedicated staging D1.
 
-Set repository Actions variable `ENABLE_CLOUDFLARE_STAGING_IMPORT=true` to enable the gated job. The workflow exports the 200-record collection table (current inventory), admin account metadata, bootstrap-token hashes, minimal Auth user fields/password hashes, and registrations. It creates and verifies an encrypted backup artifact **before** writing to D1, then imports into `jtnaan-public-staging` and reports table counts. It does not write to the legacy source, production Pages, DNS, or any Worship Team Hub resource.
+The workflow runs automatically when its migration workflow or importer script changes on this isolated branch, and can also be started manually from GitHub Actions. The workflow exports the 200-record collection table (current inventory), admin account metadata, bootstrap-token hashes, minimal Auth user fields/password hashes, and registrations. It creates and verifies an encrypted backup artifact **before** writing to D1, then imports into `jtnaan-public-staging`, reports table counts, and runs post-import Worker smoke/security tests. It does not write to the legacy source, production Pages, DNS, or any Worship Team Hub resource.
 
 The import is an upsert into the empty/dedicated staging database; it does not delete source records. Do not enable this workflow with credentials for the Worship Team Hub project. Review the exported/imported row counts and verify admin account mapping before proceeding.
 
@@ -169,3 +169,8 @@ The source currently has 28 Storage objects. The prior export attempt received H
 ### Runtime retirement of the legacy service
 
 The staging frontend adapter points database/auth calls at the Cloudflare Worker, but several legacy hard-coded image URLs and old-named helper functions still need a complete audit. Before cutover, replace all remaining legacy Storage URLs and confirm there are no network requests to the legacy service in browser developer tools. Push/poll sync, admin-management parity, permissions, and every public/admin feature must be tested against imported staging data.
+
+
+## Latest staging migration execution (2026-12-01)
+
+The migration workflow completed successfully on run [46549562200](https://github.com/JTNAANbulacan/jtnaanbulacan.github.io/actions/runs/46549562200). Verified D1 counts: 200 church records, 4 admin accounts, 4 bootstrap-token hashes, 3 Auth users, and 0 registrations. The encrypted database/account artifact was uploaded before the D1 import. This artifact does not contain Storage object bytes; it is not the complete media backup. No production cutover or source deletion occurred.
