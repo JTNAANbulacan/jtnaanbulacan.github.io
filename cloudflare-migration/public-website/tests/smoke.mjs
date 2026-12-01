@@ -13,10 +13,13 @@ const health=await readJson(healthResponse,"Health endpoint");
 check(healthResponse.ok&&health.ok,"D1 schema is not ready: "+JSON.stringify(health));
 check(health.d1_tables===8,"Expected 8 D1 tables, found "+health.d1_tables);
 
-const publicRead=await fetch(base+"/api/query",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({table:"church_records",op:"select",filters:[],limit:20})});
+const publicRead=await fetch(base+"/api/query",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({table:"church_records",op:"select",filters:[],limit:10000})});
 const publicResult=await readJson(publicRead,"Public record read");
 check(publicRead.ok&&!publicResult.error&&Array.isArray(publicResult.data),"Public record read failed.");
+check(publicResult.data.length>0,"Imported church records were not returned by the public read.");
 check(!publicResult.data.some(r=>["funds","admins","activity","notifications","prayers"].includes(r.collection)),"Public read leaked a restricted collection.");
+const hasCredentialKey=value=>Array.isArray(value)?value.some(hasCredentialKey):!!value&&typeof value==="object"?Object.entries(value).some(([key,item])=>/password|access.?token|refresh.?token|secret|api.?key|service.?role|private.?key/i.test(key)||hasCredentialKey(item)):false;
+check(!publicResult.data.some(r=>r.collection==="settings"&&hasCredentialKey(r.data)),"Public settings response exposed a credential-like field.");
 
 const loginResponse=await fetch(base+"/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"prepare_login",username:"",password:""})});
 check(loginResponse.status===401,"Invalid login should be rejected with HTTP 401.");
