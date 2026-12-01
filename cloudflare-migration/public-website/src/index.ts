@@ -17,6 +17,19 @@ async function sha256(value:string){return hex(new Uint8Array(await crypto.subtl
 const clean=(v:unknown,max=200)=>String(v??"").trim().slice(0,max);
 const parseJson=(v:string|null,fallback:any={})=>{try{return v?JSON.parse(v):fallback;}catch{return fallback;}};
 const rowData=(r:any)=>({...r,data:parseJson(r.data,{})});
+const normalizeLegacyMedia=(value:any):any=>{
+  if(Array.isArray(value))return value.map(normalizeLegacyMedia);
+  if(value&&typeof value==="object"){
+    const out:any={};for(const [k,v] of Object.entries(value))out[k]=normalizeLegacyMedia(v);return out;
+  }
+  if(typeof value!=="string")return value;
+  const publicPrefix="https://sbrnofctchqotcjteqxr.supabase.co/storage/v1/object/public/church-media/";
+  const privatePrefix="https://sbrnofctchqotcjteqxr.supabase.co/storage/v1/object/authenticated/jtnaanbulacan-github-io/";
+  if(value.startsWith(publicPrefix))return envMediaUrl(value.slice(publicPrefix.length));
+  if(value.startsWith(privatePrefix))return envMediaUrl("private/jtnaanbulacan-github-io/"+value.slice(privatePrefix.length));
+  return value;
+};
+const envMediaUrl=(key:string)=>"https://jtnaan-public-api-staging.raldmcihomes01.workers.dev/media/"+key;
 const allowedPermissions=["dashboard","about","schedule","devotion","testimony","members","attendance","funds","social","ministries","events","gallery","prayers","support","arrange"];
 const publicReadExcluded=new Set(["funds","admins","activity","notifications","prayers"]);
 const publicWriteCollections=new Set(["comments","reactions","downloads","prayers","testimony"]);
@@ -276,7 +289,7 @@ async function handleQuery(req:Request,env:Env,body:any){
     else sql+=" ORDER BY collection ASC,id ASC";
     sql+=" LIMIT ?";params.push(Math.min(Math.max(Number(body.limit)||5000,1),10000));
     const {results=[]}=await env.DB.prepare(sql).bind(...params).all<any>();
-    const data=results.map(rowData);
+    const data=results.map(rowData).map((row:any)=>({...row,data:normalizeLegacyMedia(row.data)}));
     // Public settings may contain legacy integration credentials. Never return
     // credential-like fields to unauthenticated clients, including nested objects.
     const stripPublicSecrets=(value:any):any=>{
