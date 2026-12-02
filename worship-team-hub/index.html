@@ -387,7 +387,15 @@ body.tuner-page #tunerPage{display:block!important}
   body.song-focus-mode .stage>#stageRoleBar{display:none!important}
   body.song-focus-mode .stage>#lw{margin-top:0!important}
   body.song-focus-mode .stage #lyrics{margin-top:0!important}
-  body.song-focus-mode .stage .playbox{max-height:48dvh}
+  body.song-focus-mode .stage .playbox{
+    position:fixed!important;
+    left:10px!important;right:10px!important;width:auto!important;
+    bottom:calc(8px + env(safe-area-inset-bottom))!important;
+    top:auto!important;z-index:100!important;
+    max-height:48dvh!important;
+    margin:0!important;
+    transition:none!important;animation:none!important;
+  }
   body.song-focus-mode .stage .playbox-head{display:none}
 }
 
@@ -968,14 +976,15 @@ function wxMark(go){
  }
  requestAnimationFrame(()=>{
    wxFitPart(W.sec);
-   // In mobile playback focus mode, never scroll the document when a part is
-   // selected. The playback dock is viewport-fixed and must stay at the exact
-   // same bottom position, including when the final song part is selected.
-   if(go&&!document.body.classList.contains('song-focus-mode')){
+   // Keep the selected lyric part following the user's selection in both
+   // normal mode and mobile focus mode. In focus mode the playback dock is
+   // fixed to the viewport, so scrolling the lyrics does not move the controls.
+   if(go){
      const e=$('sw'+W.sec);
      if(e){
-       const anchorBottom=wxWorkspaceAnchorBottom();
-       const top=e.getBoundingClientRect().top+window.scrollY-anchorBottom-16;
+       const focus=document.body.classList.contains('song-focus-mode');
+       const anchorBottom=focus?0:wxWorkspaceAnchorBottom();
+       const top=e.getBoundingClientRect().top+window.scrollY-anchorBottom-(focus?12:16);
        window.scrollTo({top:Math.max(0,top),behavior:'smooth'});
      }
    }
