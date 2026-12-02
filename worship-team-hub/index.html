@@ -624,6 +624,11 @@ body.wx-display.wx-joined .ln{margin:.35em 0}
   body.song-focus-mode .wrap>header.top{display:none!important}
   body.song-focus-mode .stage .playbox{
     position:fixed!important;
+    /* Viewport anchor: selection/lyric scrolling must never reposition controls. */
+    inset-block-end:calc(8px + env(safe-area-inset-bottom))!important;
+    inset-block-start:auto!important;
+    transition:none!important;
+    animation:none!important;
     left:max(8px,env(safe-area-inset-left))!important;
     right:max(8px,env(safe-area-inset-right))!important;
     bottom:calc(8px + env(safe-area-inset-bottom))!important;
@@ -963,10 +968,13 @@ function wxMark(go){
  }
  requestAnimationFrame(()=>{
    wxFitPart(W.sec);
-   if(go){
+   // In mobile playback focus mode, never scroll the document when a part is
+   // selected. The playback dock is viewport-fixed and must stay at the exact
+   // same bottom position, including when the final song part is selected.
+   if(go&&!document.body.classList.contains('song-focus-mode')){
      const e=$('sw'+W.sec);
      if(e){
-       const anchorBottom=document.body.classList.contains('song-focus-mode')?0:wxWorkspaceAnchorBottom();
+       const anchorBottom=wxWorkspaceAnchorBottom();
        const top=e.getBoundingClientRect().top+window.scrollY-anchorBottom-16;
        window.scrollTo({top:Math.max(0,top),behavior:'smooth'});
      }
