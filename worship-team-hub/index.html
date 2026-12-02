@@ -366,11 +366,27 @@ body.tuner-page #tunerPage{display:block!important}
   .stage .playbox-head{order:3;margin-top:3px}
   .stage .playbox-controls{order:4;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
   .stage .playbox-controls button{min-width:0;min-height:34px;padding:5px 3px;font-size:10px;line-height:1.15;white-space:normal}
-  body.song-focus-mode .top{display:none!important}
+  body.song-focus-mode .top,
+  body.song-focus-mode .workspace-ribbon{display:none!important}
+  body.song-focus-mode .deck{
+    display:block!important;
+    grid-template-columns:minmax(0,1fr)!important;
+    grid-template-areas:none!important;
+    margin:0!important;
+  }
+  body.song-focus-mode .deck>.cl-l,
+  body.song-focus-mode .deck>.right-rail,
+  body.song-focus-mode .deck>.cons{display:none!important}
+  body.song-focus-mode .deck>.stage{
+    display:block!important;width:100%!important;max-width:none!important;
+    min-height:100svh;margin:0!important;border:0!important;border-radius:0!important;
+    padding:8px 10px calc(48dvh + 24px)!important;
+  }
   body.song-focus-mode .stage>.stg,
   body.song-focus-mode .stage>#dtools,
   body.song-focus-mode .stage>#stageRoleBar{display:none!important}
-  body.song-focus-mode .stage{padding-top:8px;padding-bottom:calc(48dvh + 24px)}
+  body.song-focus-mode .stage>#lw{margin-top:0!important}
+  body.song-focus-mode .stage #lyrics{margin-top:0!important}
   body.song-focus-mode .stage .playbox{max-height:48dvh}
   body.song-focus-mode .stage .playbox-head{display:none}
 }
@@ -868,7 +884,7 @@ function wxMark(go){
    if(go){
      const e=$('sw'+W.sec);
      if(e){
-       const anchorBottom=wxWorkspaceAnchorBottom();
+       const anchorBottom=document.body.classList.contains('song-focus-mode')?0:wxWorkspaceAnchorBottom();
        const top=e.getBoundingClientRect().top+window.scrollY-anchorBottom-16;
        window.scrollTo({top:Math.max(0,top),behavior:'smooth'});
      }
@@ -888,9 +904,9 @@ function wxRemoteMetroTick(){const m=wxPresentationState().metronome;if(!W.joine
 function wxSyncRemoteMetro(){const m=wxPresentationState().metronome;if(!W.joined||!m?.enabled){wxRemoteMetroStop();return}if(wxJoinAudioReady&&!wxRemoteMetroTimer){wxRemoteMetroLastBeat=-1;wxRemoteMetroTimer=setInterval(wxRemoteMetroTick,20)}}
 async function wxEnableJoinAudio(announce=true){try{const a=wxAc();if(a.state==='suspended')await a.resume();if(a.state!=='running')throw new Error('Audio could not be enabled in this browser.');wxJoinAudioReady=true;const b=$('memberAudioEnable');if(b){b.textContent='🔊 Audio On';b.disabled=true;b.setAttribute('aria-pressed','true')}if(announce&&W.joined)wxSay();wxSyncRemoteMetro();return true}catch(e){const b=$('memberAudioEnable');if(b){b.textContent='🔊 Tap to Enable Audio';b.disabled=false;b.setAttribute('aria-pressed','false')}$('status').textContent=e.message||'Could not enable team audio.';return false}}
 function wxAdv(){if(!W.play||W.mode!=='auto')return;if(!W.loop){if(W.sec+1<W.secs.length)W.sec++;else{wxStop();return}}wxMark(owner());wxSay()}
-async function wxPlay(){if(W.play){wxStop();return}if(!current)return;let a;try{a=wxAc();if(a.state==='suspended')await a.resume();if(a.state!=='running')throw new Error('Tap Play again to enable audio in your browser.')}catch(e){console.error('Playback audio error:',e);alert('Playback sound could not start: '+e.message+' Check your device volume and browser sound settings.');return}const nb=parseInt(W.ts)||4,sub=W.ts==='6/8'?.5:1;W.play=1;document.body.classList.add('song-focus-mode');W.beat=0;W.nt=a.currentTime+.1;$('play').textContent='■ Stop';wxModeUI();wxMark(owner());wxSay();
+async function wxPlay(){if(W.play){wxStop();return}if(!current)return;let a;try{a=wxAc();if(a.state==='suspended')await a.resume();if(a.state!=='running')throw new Error('Tap Play again to enable audio in your browser.')}catch(e){console.error('Playback audio error:',e);alert('Playback sound could not start: '+e.message+' Check your device volume and browser sound settings.');return}const nb=parseInt(W.ts)||4,sub=W.ts==='6/8'?.5:1;window.wxFocusScrollY=window.scrollY;W.play=1;document.body.classList.add('song-focus-mode');W.beat=0;W.nt=a.currentTime+.1;$('play').textContent='■ Stop';wxModeUI();wxMark(owner());wxSay();
  W.tm=setInterval(()=>{while(W.nt<a.currentTime+.15){wxClk(W.nt,W.beat%nb===0);W.beat++;W.nt+=60/W.bpm*sub;if(W.beat%(nb*4)===0)setTimeout(wxAdv,Math.max(0,(W.nt-a.currentTime)*1000))}},25)}
-function wxStop(){clearInterval(W.tm);W.play=0;document.body.classList.remove('song-focus-mode');if($('play')){$('play').textContent='▶ Play';$('play').classList.remove('playing')}if(window.speechSynthesis)speechSynthesis.cancel()}
+function wxStop(){clearInterval(W.tm);W.play=0;document.body.classList.remove('song-focus-mode');if(Number.isFinite(window.wxFocusScrollY)){const restoreY=window.wxFocusScrollY;window.wxFocusScrollY=null;requestAnimationFrame(()=>window.scrollTo(0,restoreY))}if($('play')){$('play').textContent='▶ Play';$('play').classList.remove('playing')}if(window.speechSynthesis)speechSynthesis.cancel()}
 function wxModeUI(){const a=W.mode==='auto';$('manualMode').classList.toggle('on',!a);$('autoMode').classList.toggle('on',a);$('playModeLabel').textContent=a?'Automatic progression':'Manual section control';$('play').classList.toggle('playing',!!W.play);$('metMute').classList.toggle('muted',!!W.mute.c);$('metMute').textContent=W.mute.c?'🔕 Metronome muted':'🔔 Metronome on';$('metMute').setAttribute('aria-pressed',String(!!W.mute.c))}
 function wxMode(m){W.mode=m;localStorage.setItem('wx_mode',m);wxModeUI()}
 function wxSectionStep(d){if(!current||!W.secs.length)return;const named=W.secs.map((s,i)=>({s,i})).filter(x=>x.s.n);if(!named.length)return;const at=named.findIndex(x=>x.i===W.sec);const next=Math.max(0,Math.min(named.length-1,(at<0?0:at)+d));W.sec=named[next].i;wxMark(true);wxSay()}
