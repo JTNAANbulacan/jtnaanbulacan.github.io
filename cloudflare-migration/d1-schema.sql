@@ -85,6 +85,7 @@ CREATE TABLE IF NOT EXISTS worship_songs (
   original_key TEXT,
   lyrics_chords TEXT NOT NULL DEFAULT '',
   notes TEXT,
+  backdrop_json TEXT,
   created_by TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
