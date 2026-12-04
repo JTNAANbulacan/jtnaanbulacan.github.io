@@ -727,7 +727,7 @@ function applyPreviewBackdrop(el,bg){
    v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');v.setAttribute('aria-hidden','true');
    v.controls=false;v.disablePictureInPicture=true;
    v.addEventListener('error',()=>setStatus('Motion background could not load. Check the video file format and Cloudflare media response.'));
-   v.addEventListener('loadeddata',()=>{const p=v.play();if(p&&p.catch)p.catch(()=>setStatus('Motion background is loaded but this browser blocked autoplay. Tap the preview to start playback.'))});
+   v.addEventListener('loadeddata',()=>{const p=v.play();if(p&&p.catch)p.catch(()=>setStatus('Motion background is loaded but this browser blocked autoplay. Select the motion background tile again to retry playback.'))});
    layer.append(v);v.src=bg.url;v.load();
   }
   const play=v.play();if(play&&play.catch)play.catch(()=>{});
