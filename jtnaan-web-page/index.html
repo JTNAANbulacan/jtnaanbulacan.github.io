@@ -2448,19 +2448,16 @@ async function saveFormData(c, id){
     }
     
     if(c === "funds"){
-      let saved = item;
-      try {
-        const result = await secureAdminRequest({action:"save_fund", data:item});
-        saved = result.data || item;
-      } catch(secErr){
-        console.warn("Secure edge function note, syncing fund to cloud directly:", secErr);
-        await syncRecordToCloud("funds", item.id, item);
-      }
-      D.funds = (D.funds||[]).filter(x => x.id !== saved.id);
+      // Use the same stable church_records key for both Add and Edit.
+      // The separate save_fund action could create a second ledger row on edits.
+      const saved = { ...item, id: String(id || item.id) };
+      const ok = await syncRecordToCloud("funds", saved.id, saved);
+      if(!ok) throw new Error("The fund record could not be saved to Cloudflare. No local success was reported; please retry.");
+      D.funds = (D.funds||[]).filter(x => String(x.id) !== String(saved.id));
       D.funds.unshift(saved);
       closeModal();
       render();
-      showSuccessNotification("Fund record saved and updated live!");
+      showSuccessNotification(id ? "Fund record updated. The existing ledger entry was preserved." : "New fund entry saved. A single ledger entry was created.");
       return;
     }
     D[c] = (D[c]||[]).filter(x => x.id !== item.id);
