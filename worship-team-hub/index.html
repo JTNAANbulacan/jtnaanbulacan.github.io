@@ -414,6 +414,7 @@ body.wx-monitor #lyrics.wx-lyric-effect-violet{ color:#f3e8ff;text-shadow:0 0 5p
 body.wx-monitor #lyrics.wx-lyric-effect-soft{ text-shadow:0 0 8px #fff,0 0 17px #fff9,0 2px 5px #000 }
 body.wx-monitor .wx-monitor-empty{font-size:clamp(22px,3vw,42px);opacity:.8}body.wx-monitor #leaveLiveView,body.wx-monitor #mobileRefreshHint,body.wx-monitor #presMonitorLogo,body.wx-monitor #cv,body.wx-monitor #ov{display:none!important}body.wx-monitor #lw>*:not(#presBackdropLayer):not(#presBackdropShade):not(#lyrics){display:none!important}body.wx-monitor .stage,body.wx-monitor #lw{box-shadow:none!important}body.wx-monitor .stage{padding:0!important}@media(max-width:600px){body.wx-monitor #lyrics{padding:2vh 3vw;font-size:clamp(26px,7vw,48px)}}
 
+body.wx-monitor.wx-team-monitor{background:#070b14!important;color:#f8fafc!important}body.wx-team-monitor #presBackdropLayer,body.wx-team-monitor #presBackdropShade{display:none!important}body.wx-team-monitor #lw{background:#070b14!important}body.wx-team-monitor #lyrics{display:block!important;padding:2.4vh 3vw!important;text-align:left!important;text-shadow:none!important;font-size:clamp(13px,1.35vw,23px)!important;line-height:1.22!important;font-weight:500!important;overflow:hidden!important}body.wx-team-monitor .wx-team-layout{height:100%;width:100%;display:grid;grid-template-rows:minmax(0,1fr) minmax(0,3fr) minmax(0,1fr);gap:1.5vh;min-height:0}body.wx-team-monitor .wx-team-zone{min-height:0;overflow:hidden;border-radius:14px;padding:1.1vh 1.5vw;background:#111a2b;border:1px solid #26364f}body.wx-team-monitor .wx-team-heading{font-size:clamp(10px,.8vw,14px);font-weight:850;letter-spacing:.16em;color:#9aabc6;margin-bottom:.55vh}body.wx-team-monitor .wx-team-mini-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1vw;height:calc(100% - 2em)}body.wx-team-monitor .wx-team-mini{min-width:0;overflow:hidden;border-left:3px solid #425578;padding-left:.8vw;color:#b8c5d9}body.wx-team-monitor .wx-team-mini-label{font-size:clamp(9px,.72vw,12px);font-weight:800;color:#9daec8;margin-bottom:.25vh;text-transform:uppercase}body.wx-team-monitor .wx-team-mini-line{font-size:clamp(10px,.85vw,15px);line-height:1.18;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:.12em 0}body.wx-team-monitor .wx-team-mini-line .ch{font-size:.78em;min-height:1em;padding-right:.25em;color:#80baff}body.wx-team-monitor .wx-team-current{background:#111d32;border:1px solid #7863d8;display:flex;flex-direction:column;justify-content:center;padding:2vh 2vw}body.wx-team-monitor .wx-team-current-head{display:flex;justify-content:space-between;align-items:center;gap:1em;color:#a995ff;font-size:clamp(10px,.85vw,15px);font-weight:850;letter-spacing:.12em;margin-bottom:1.4vh}body.wx-team-monitor .wx-team-current-head strong{color:#d7d0ff;letter-spacing:.04em}body.wx-team-monitor .wx-team-current-lyrics{display:flex;flex-direction:column;justify-content:center;gap:1.1vh;min-height:0}body.wx-team-monitor .wx-team-current-line{font-size:clamp(22px,3vw,52px);font-weight:800;line-height:1.22;white-space:normal;overflow-wrap:anywhere;color:#fff}body.wx-team-monitor .wx-team-current-line .ch{font-size:.68em;color:#8dc5ff;min-height:1.15em;padding-right:.35em}body.wx-team-monitor .wx-team-current-line .tx{white-space:pre-wrap}body.wx-team-monitor .wx-team-muted,body.wx-team-monitor .wx-team-empty{color:#7e8da7;font-size:clamp(12px,1vw,18px)}@media(max-width:700px){body.wx-team-monitor #lyrics{padding:1.5vh 2vw!important}body.wx-team-monitor .wx-team-layout{gap:1vh}body.wx-team-monitor .wx-team-zone{padding:1vh 2vw}body.wx-team-monitor .wx-team-mini-list{grid-template-columns:1fr;gap:.3vh}body.wx-team-monitor .wx-team-mini:nth-child(2){display:none}body.wx-team-monitor .wx-team-current-line{font-size:clamp(19px,5vw,32px)}}
 /* Presentation workspace refinement */
 :root{--bg:#090b18;--p1:#111629;--p2:#1a2340;--line:#293653;--pu:#8068f5;--pu2:#6548dc;--tx:#f4f6ff;--mu:#a8b3ca}
 body{background:radial-gradient(1100px 520px at 50% -180px,#283b69 0%,transparent 70%),#090b18}
@@ -747,7 +748,7 @@ function confirmCenter(message,title='Please confirm',actionLabel='Delete'){
   document.addEventListener('keydown',onKey);cancel.focus();
  });
 }
-const WX_PARAMS=new URLSearchParams(location.search);const PORTAL_EMBED=WX_PARAMS.has('portal_embed');const WX_MONITOR=WX_PARAMS.has('wx_monitor');const WX_DISPLAY=WX_PARAMS.get('wx_display')||'';const WX_JOIN_CODE=WX_PARAMS.get('wx_join')||'';const WX_JOIN_ROLE=WX_PARAMS.get('wx_role')||'instrumentalist';let wxJoinApplied=false;let user=null,verifiedAccountRole=null,lists=[],songs=[],links=[],live=null,liveId=localStorage.getItem('wx_live_id')||null,active=null,current=null,saveFn=null,channel=null;
+const WX_PARAMS=new URLSearchParams(location.search);const PORTAL_EMBED=WX_PARAMS.has('portal_embed');const WX_MONITOR=WX_PARAMS.has('wx_monitor');const WX_TEAM_MONITOR=WX_MONITOR&&(WX_PARAMS.get('view')==='team'||WX_PARAMS.get('team')==='1');const WX_DISPLAY=WX_PARAMS.get('wx_display')||'';const WX_JOIN_CODE=WX_PARAMS.get('wx_join')||'';const WX_JOIN_ROLE=WX_PARAMS.get('wx_role')||'instrumentalist';let wxJoinApplied=false;let user=null,verifiedAccountRole=null,lists=[],songs=[],links=[],live=null,liveId=localStorage.getItem('wx_live_id')||null,active=null,current=null,saveFn=null,channel=null;
 const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const isSuperAdmin=()=>!!user&&(user.app_metadata?.role==='super_admin'||String(user.user_metadata?.username||'').trim().toLowerCase()==='admin@mart');
 const hasPermission=key=>isSuperAdmin()||(Array.isArray(user?.app_metadata?.permissions)&&user.app_metadata.permissions.includes(key));
@@ -1297,9 +1298,21 @@ function wxDisplayRender(){
   root.style.fontSize='120px';requestAnimationFrame(fit);
  }else root.style.fontSize='';
 }
+function wxTeamMonitorRender(root,st){
+ if(st.blank){root.innerHTML='';root.style.visibility='visible';return true}
+ if(st.custom_slide)return false;
+ const sections=W.secs||[],idx=Math.max(0,Math.min(sections.length-1,Number(st.section_index??W.sec)||0)),sec=sections[idx];
+ if(!sec){root.innerHTML='<div class="wx-team-empty">Waiting for the Presenter…</div>';return true}
+ const mini=(item,number)=>{const part=item?.[0],sectionIndex=item?.[1];if(!part)return '';const lines=(part.L||[]).filter(x=>String(x||'').trim()).slice(0,3);return '<section class="wx-team-mini"><div class="wx-team-mini-label">'+esc(part.n||('SECTION '+(sectionIndex+1)))+'</div>'+lines.map(line=>'<div class="wx-team-mini-line">'+wxLine(line,(live?.transpose||0)+W.off)+'</div>').join('')+'</section>'};
+ const previous=sections.map((x,i)=>[x,i]).filter(x=>x[1]<idx).slice(-2),next=sections.map((x,i)=>[x,i]).filter(x=>x[1]>idx).slice(0,2);
+ const lines=(sec.L||[]).filter(x=>wxPlainLyrics(x)),start=Math.max(0,Number(st.slide_index)||0)*2,shown=lines.slice(start,start+2);
+ const current=shown.length?shown.map(line=>'<div class="wx-team-current-line">'+wxLine(line,(live?.transpose||0)+W.off)+'</div>').join(''):'<div class="wx-team-empty">Waiting for current lyrics…</div>';
+ root.innerHTML='<div class="wx-team-layout"><div class="wx-team-zone wx-team-previous"><div class="wx-team-heading">PREVIOUS</div><div class="wx-team-mini-list">'+(previous.length?previous.map((x,i)=>mini(x,i)).join(''):'<div class="wx-team-muted">Beginning of song</div>')+'</div></div><div class="wx-team-zone wx-team-current"><div class="wx-team-current-head"><span>NOW PRESENTING</span><strong>'+esc(sec.n||('SECTION '+(idx+1)))+'</strong></div><div class="wx-team-current-lyrics">'+current+'</div></div><div class="wx-team-zone wx-team-next"><div class="wx-team-heading">UP NEXT</div><div class="wx-team-mini-list">'+(next.length?next.map((x,i)=>mini(x,i)).join(''):'<div class="wx-team-muted">End of song</div>')+'</div></div></div>';
+ root.style.visibility='visible';return true
+}
 function wxMonitorRender(){
   if(!WX_MONITOR||!$('lyrics'))return;
-  document.body.classList.add('wx-monitor');
+  document.body.classList.add('wx-monitor');if(WX_TEAM_MONITOR)document.body.classList.add('wx-team-monitor');
   const st=wxPresentationState();
   wxApplyAudienceTextSizes($('lyrics'),st);
   if(st.custom_slide?.type==='countdown')wxStartCountdownTicker();
@@ -1308,6 +1321,7 @@ function wxMonitorRender(){
   if(!st.blank&&st.custom_slide?.type==='service_document'){wxRenderServiceDocument(root,st);return}
   if(root.dataset.wxServiceDocumentKey)root.dataset.wxServiceDocumentKey='';
   if(logo)logo.innerHTML=st.show_logo&&logoSrc?'<img src="'+logoSrc+'" alt="">':'';
+  if(WX_TEAM_MONITOR&&wxTeamMonitorRender(root,st)){root.classList.remove(...WX_LYRIC_EFFECTS.map(x=>'wx-lyric-effect-'+x));return}
   let html='';
   if(!st.blank){
    if(st.custom_slide?.type==='countdown'){
