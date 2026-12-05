@@ -421,6 +421,30 @@ body{height:100vh;height:100dvh;display:flex;flex-direction:column}
   .layout>.panel:nth-child(4)>.body:not(.hide){max-height:none!important}
 }
 
+/* Keep the Worship Team Monitor launch action prominent and easy to tap on phones. */
+@media(max-width:620px){
+ #tool-display .toolbar:first-child{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;
+  gap:8px!important;
+ }
+ #tool-display .toolbar:first-child #openTeamMonitor2{
+  grid-column:1/-1!important;
+  grid-row:1!important;
+  order:-1!important;
+  min-height:48px!important;
+  font-size:14px!important;
+  font-weight:800!important;
+  border:1px solid #a78bfa!important;
+  background:#30205a!important;
+  color:#fff!important;
+ }
+ #tool-display .toolbar:first-child #openDisplay2{grid-column:1/-1!important;grid-row:2!important}
+ #tool-display .toolbar:first-child #openVocalist{grid-column:1!important;grid-row:3!important}
+ #tool-display .toolbar:first-child #openInstrumentalist{grid-column:2!important;grid-row:3!important}
+ #openTeamMonitor{display:inline-flex!important}
+ .topright{scrollbar-width:thin}
+}
 /* Final workspace placement: reserve a dedicated, visible row for the tool tabs. */
 @media(min-width:1051px){
   .layout{grid-template-rows:minmax(0,1fr) minmax(300px,42vh)!important}
