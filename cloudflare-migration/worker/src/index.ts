@@ -545,6 +545,12 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
     const controller=current?.controller_user_id===row.user_id||!current?.controller_user_id;
     if(root)return true;
     if(!controller)return false;
+    if(op==="update"&&payload&&typeof payload==="object"&&!Array.isArray(payload)){
+      const change=payload as Record<string,unknown>,keys=Object.keys(change).sort();
+      const transposeOnly=keys.length===3&&keys[0]==="transpose"&&keys[1]==="updated_at"&&keys[2]==="updated_by";
+      const validTranspose=Number.isInteger(change.transpose)&&Number(change.transpose)>=-11&&Number(change.transpose)<=11&&change.updated_by===row.user_id&&typeof change.updated_at==="string";
+      if(transposeOnly&&validTranspose&&(perms.has("presenter_adjust_chord_key")||(Number(change.transpose)===0&&perms.has("presenter_reset_chord_key"))))return true;
+    }
     if(hasAny(perms,["hub_live_session","presenter_presentation_controls"]))return true;
     if(op==="update"&&payload&&typeof payload==="object"&&!Array.isArray(payload)){
       const next=(payload as any).presentation_state;
