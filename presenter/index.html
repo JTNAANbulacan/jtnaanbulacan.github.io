@@ -1178,13 +1178,13 @@ function presenterPadSetSongKey(){
 function presenterTransposeLabel(n){const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];const raw=String(selected?.original_key||'').match(/^[A-G](?:#|b)?/i)?.[0]||'';if(!raw)return n===0?'Original':(n>0?'+':'')+n+' semitones';const map={Db:'C#',Eb:'D#',Gb:'F#',Ab:'G#',Bb:'A#'},key=map[raw]||raw,idx=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'].indexOf(key);return idx<0?raw:(names[(idx+n%12+12)%12]||raw)}
 function renderPresenterTranspose(){
  const n=Number(live?.transpose)||0;if($('presenterKeyValue'))$('presenterKeyValue').textContent=presenterTransposeLabel(n);
- const allowed=!!ctl()&&hasPermission('presenter_presentation_controls');
+ const allowed=!!ctl()&&canAny('presenter_presentation_controls','presenter_adjust_chord_key','presenter_reset_chord_key');
  ['presenterKeyDown','presenterKeyUp','presenterKeyReset'].forEach(id=>{if($(id))$(id).disabled=!allowed});
  if($('presenterKeyStatus'))$('presenterKeyStatus').textContent=allowed?'Changes apply to the active live session and connected Worship Hub chord displays.':(live?.is_live?'Only the live session controller with Presentation Controls can change the shared key.':'Start a live session to enable shared chord key controls.');
  presenterPadSetSongKey();
 }
 async function presenterSetTranspose(delta){
- if(!hasPermission('presenter_presentation_controls'))return setStatus('Your account does not have Presentation Controls permission.');
+ if(!canAny('presenter_presentation_controls','presenter_adjust_chord_key','presenter_reset_chord_key'))return setStatus('Your account does not have permission to adjust the shared chord key.');
  if(!ctl()||!live?.id)return setStatus('Only the live session creator/controller can change the shared chord key. Start your own live session or ask its controller.');
  const current=Number(live.transpose)||0,next=Math.max(-11,Math.min(11,current+delta));
  if(next===current){$('presenterKeyStatus').textContent='The shared key is already at the '+(next===11?'maximum':'minimum')+' transpose limit.';return}
@@ -1199,7 +1199,7 @@ $('presenterPadFilter').oninput=e=>{if(!canAny('presenter_pad_player','presenter
 $('presenterPadVolume').oninput=e=>{if(!canAny('presenter_pad_player','presenter_pad_volume'))return;presenterPadState.volume=Number(e.target.value)/100;$('presenterPadVolumeValue').textContent=Math.round(presenterPadState.volume*100)+'%';presenterPadFilter()};
 $('presenterPadStyle').onchange=e=>{if(!canAny('presenter_pad_player','presenter_pad_select_sound'))return;presenterPadState.style=Number(e.target.value);if(presenterPadState.on)presenterPadPlay();else presenterPadDrawKeys()};
 [['Reverb','reverb'],['Delay','delay'],['Chorus','chorus']].forEach(([label,key])=>{const input=$('presenterPad'+label);if(input)input.oninput=e=>{if(!canAny('presenter_pad_player','presenter_pad_filter'))return;presenterPadState[key]=Number(e.target.value)/100;const value=$('presenterPad'+label+'Value');if(value)value.textContent=e.target.value+'%';presenterPadFilter()}});
-$('presenterKeyDown').onclick=()=>presenterSetTranspose(-1);$('presenterKeyUp').onclick=()=>presenterSetTranspose(1);$('presenterKeyReset').onclick=()=>{if(!hasPermission('presenter_presentation_controls'))return setStatus('Your account does not have Presentation Controls permission.');presenterSetTranspose(-(Number(live?.transpose)||0))};
+$('presenterKeyDown').onclick=()=>presenterSetTranspose(-1);$('presenterKeyUp').onclick=()=>presenterSetTranspose(1);$('presenterKeyReset').onclick=()=>{if(!canAny('presenter_presentation_controls','presenter_reset_chord_key','presenter_adjust_chord_key'))return setStatus('Your account does not have permission to reset the shared chord key.');presenterSetTranspose(-(Number(live?.transpose)||0))};
 presenterPadDrawKeys();
 $('presenterMetroToggle').onclick=presenterMetroToggle;
 $('presenterMetroBpm').onchange=e=>{if(!canAny('presenter_metronome','presenter_metronome_bpm'))return;const n=Math.max(30,Math.min(260,Math.round(Number(e.target.value)||100)));presenterMetroState.bpm=n;if(presenterMetroState.running)presenterMetroState.started_at=Date.now();presenterMetroState.nextTime=presenterPadContext?presenterPadContext.currentTime+.05:0;presenterMetroRender();if(presenterMetroState.running)$('presenterMetroStatus').textContent='Metronome running · '+n+' BPM · '+presenterMetroState.signature;presenterMetroPublish()};
