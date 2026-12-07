@@ -440,6 +440,7 @@ const TABLES: Record<string,string[]> = {
   worship_presentation_assets:["id","title","asset_type","category","storage_path","mime_type","size_bytes","created_by","created_at","file_hash"],
   worship_service_flow:["playlist_id","items","created_by","updated_at"],
   worship_songs:["id","title","artist","original_key","last_transpose","lyrics_chords","notes","backdrop_json","created_by","created_at","updated_at","rights_status","rights_license","rights_source_url","rights_attribution","rights_territory","rights_notes","lyrics_rights_status","music_rights_status","arrangement_rights_status","rights_verified_at","rights_verified_by"],
+  worship_song_arrangements:["id","song_id","name","lyrics_chords","original_key","last_transpose","is_original","created_by","created_at","updated_at"],
   patch_1_1_backup_worship_playlists:["id","name","description","event_date","created_by","created_at"],
   patch_1_1_backup_worship_playlist_songs:["id","playlist_id","song_id","position"]
 };
@@ -494,6 +495,13 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
   if(!row||row.status!=="active")return false;
   if(table==="worship_accounts")return op==="select"&&root;
   if(table==="worship_auth_settings"||table==="worship_password_reset_audit"||table.startsWith("patch_1_1_backup_"))return root;
+  if(table==="worship_song_arrangements"){
+    if(op==="select")return true;
+    const manage=root||hasAny(perms,["hub_song_library","presenter_song_library","presenter_edit_song","presenter_edit_song_lyrics","presenter_edit_song_chords","presenter_edit_song_details","presenter_edit_song_sections"]);
+    if(op==="insert")return manage;
+    if(op==="update")return manage;
+    if(op==="delete"){const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;if(!id)return false;const existing=await env.DB.prepare("SELECT is_original FROM worship_song_arrangements WHERE id=?").bind(String(id)).first<{is_original:number}>();return manage&&existing?.is_original!==1;}
+  }
   if(table==="worship_songs"){
     if(op==="select")return true; // any active account may read; dataAction limits joiners to live-session songs
     if(op==="insert")return root||hasAny(perms,["hub_add_song","presenter_song_library","presenter_add_song"]);
