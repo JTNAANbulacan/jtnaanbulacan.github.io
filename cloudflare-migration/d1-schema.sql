@@ -113,6 +113,21 @@ CREATE TABLE IF NOT EXISTS worship_playlists (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS worship_song_arrangements (
+  id TEXT PRIMARY KEY,
+  song_id TEXT NOT NULL REFERENCES worship_songs(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  lyrics_chords TEXT NOT NULL DEFAULT '',
+  original_key TEXT,
+  last_transpose INTEGER NOT NULL DEFAULT 0 CHECK (last_transpose BETWEEN -11 AND 11),
+  is_original INTEGER NOT NULL DEFAULT 0 CHECK (is_original IN (0,1)),
+  created_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(song_id, name)
+);
+CREATE INDEX IF NOT EXISTS idx_song_arrangements_song ON worship_song_arrangements(song_id, is_original DESC, name);
+
 CREATE TABLE IF NOT EXISTS worship_playlist_songs (
   id TEXT PRIMARY KEY,
   playlist_id TEXT NOT NULL,
