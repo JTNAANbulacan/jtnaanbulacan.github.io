@@ -98,6 +98,16 @@ jobs:
           [vars]
           ALLOWED_ORIGIN = "https://jtnaanbulacan.github.io"
           EOF
+      - name: Apply saved chord key migration to production D1
+        working-directory: cloudflare-migration/worker
+        run: |
+          set -euo pipefail
+          TRANSPOSE_COLUMN=$(npx --yes wrangler@4.168.0 d1 execute jtnaan-worship-production --remote --command "SELECT COUNT(*) AS has_column FROM pragma_table_info('worship_songs') WHERE name='last_transpose'" --json --config wrangler.production.toml | jq -r '[.. | objects | .has_column? // empty] | last // 0')
+          if [ "$TRANSPOSE_COLUMN" != "1" ]; then
+            npx --yes wrangler@4.168.0 d1 execute jtnaan-worship-production --remote --file ../migrations/0006_song_last_transpose.sql --config wrangler.production.toml
+          else
+            echo "Song key autosave column already exists in production D1; skipping migration."
+          fi
       - name: Deploy production Worker and static app
         working-directory: cloudflare-migration/worker
         run: npx --yes wrangler@4.168.0 deploy --config wrangler.production.toml
