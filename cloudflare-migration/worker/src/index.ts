@@ -766,6 +766,9 @@ async function dataAction(req:Request,env:Env){
       }
       const serviceRead=canReadServiceOrder(permissionsOf(auth.appMeta));
       const shareCte="WITH RECURSIVE reachable(playlist_id,user_id) AS (SELECT p.id,s.shared_with_user_id FROM worship_playlists p JOIN worship_playlist_shares s ON s.playlist_id=p.id AND s.shared_by_user_id=p.created_by UNION SELECT s.playlist_id,s.shared_with_user_id FROM worship_playlist_shares s JOIN reachable r ON r.playlist_id=s.playlist_id AND r.user_id=s.shared_by_user_id)";
+      if(table==="worship_song_arrangements"&&!hasAny(permissionsOf(auth.appMeta),["hub_song_library","hub_add_song","hub_setlist","hub_live_session","presenter_song_library","presenter_add_song","presenter_song_presentation"])){
+        filterSql.push("song_id IN (SELECT song_id FROM worship_playlist_songs WHERE playlist_id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1) OR song_id IN (SELECT song_id FROM worship_live_sessions WHERE is_live=1 AND song_id IS NOT NULL))");
+      }
       if(table==="worship_songs"&&!hasAny(permissionsOf(auth.appMeta),["hub_song_library","hub_add_song","hub_setlist","hub_live_session","presenter_song_library","presenter_add_song","presenter_song_presentation"])){
         // Keep the ordinary joiner restriction, while allowing only songs attached to dates explicitly shared with this account.
         filterSql.push("(title='__app_logo__' OR id IN (SELECT song_id FROM worship_playlist_songs WHERE playlist_id IN (SELECT playlist_id FROM worship_live_sessions WHERE is_live=1)) OR id IN (SELECT song_id FROM worship_live_sessions WHERE is_live=1 AND song_id IS NOT NULL)"+(serviceRead?" OR id IN (SELECT song_id FROM worship_playlist_songs WHERE playlist_id IN ("+shareCte+" SELECT playlist_id FROM reachable WHERE user_id=?))":"")+")");
