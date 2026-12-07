@@ -83,6 +83,7 @@ CREATE TABLE IF NOT EXISTS worship_songs (
   title TEXT NOT NULL,
   artist TEXT,
   original_key TEXT,
+  last_transpose INTEGER NOT NULL DEFAULT 0 CHECK (last_transpose BETWEEN -11 AND 11),
   lyrics_chords TEXT NOT NULL DEFAULT '',
   notes TEXT,
   backdrop_json TEXT,
