@@ -1077,13 +1077,13 @@ async function saveManualSong(){
  if(id?!canAny('presenter_song_library','presenter_edit_song','presenter_edit_song_details','presenter_edit_song_lyrics','presenter_edit_song_chords','presenter_edit_song_sections','presenter_edit_song_rights'):!canAny('presenter_song_library','presenter_add_song','presenter_import_song_pdfs'))return alert(id?'Your account does not have permission to edit this song.':'Your account does not have Add New Song permission.');
  const title=id&&!details?original?.title:$('manualSongTitle').value.trim();if(!title)return alert('Enter a song title.');
  const lyrics=content||sectionPermission?manualCollectSong():(activeArrangement?.lyrics_chords||original?.lyrics_chords);if(!lyrics)return alert('Add at least one section with lyrics or chords.');
+ if(id&&activeArrangement?.song_id!==id){const q=await db.from('worship_song_arrangements').select('*').eq('song_id',id).order('is_original',{ascending:false}).limit(1).maybeSingle();if(q.error)throw q.error;activeArrangement=q.data||null}
  const arrangementKey=details?($('manualSongKey').value.trim()||null):(activeArrangement?.original_key??original?.original_key);
  const payload={title,artist:details?($('manualSongArtist').value.trim()||null):original?.artist,rights_status:rights?$('manualRightsStatus').value:original?.rights_status,rights_license:rights?($('manualRightsLicense').value.trim()||null):original?.rights_license,rights_source_url:rights?($('manualRightsSource').value.trim()||null):original?.rights_source_url,rights_attribution:rights?($('manualRightsAttribution').value.trim()||null):original?.rights_attribution,rights_territory:rights?'PH':original?.rights_territory,rights_verified_at:rights?($('manualRightsStatus').value==='unverified'?null:new Date().toISOString()):original?.rights_verified_at,updated_at:new Date().toISOString()};
  $('saveManualSong').disabled=true;$('saveManualSong').textContent='Saving…';
  try{
   let result;
   if(id){
-   if(activeArrangement?.song_id!==id){const q=await db.from('worship_song_arrangements').select('*').eq('song_id',id).order('is_original',{ascending:false}).limit(1).maybeSingle();if(q.error)throw q.error;activeArrangement=q.data||null}
    const isOriginal=Number(activeArrangement?.is_original)===1||!activeArrangement;
    if(isOriginal){const {error}=await db.from('worship_songs').update({...payload,original_key:arrangementKey,lyrics_chords:lyrics}).eq('id',id);if(error)throw error}
    else {const {error}=await db.from('worship_songs').update(payload).eq('id',id);if(error)throw error}
