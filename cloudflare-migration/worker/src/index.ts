@@ -497,9 +497,20 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
   if(table==="worship_auth_settings"||table==="worship_password_reset_audit"||table.startsWith("patch_1_1_backup_"))return root;
   if(table==="worship_song_arrangements"){
     if(op==="select")return true;
-    const manage=root||hasAny(perms,["hub_song_library","presenter_song_library","presenter_edit_song","presenter_edit_song_lyrics","presenter_edit_song_chords","presenter_edit_song_details","presenter_edit_song_sections"]);
+    const manage=root||hasAny(perms,["hub_song_library","hub_add_song","presenter_song_library","presenter_add_song","presenter_edit_song","presenter_edit_song_lyrics","presenter_edit_song_chords","presenter_edit_song_details","presenter_edit_song_sections"]);
     if(op==="insert")return manage;
-    if(op==="update")return manage;
+    if(op==="update"){
+      const fields=payload&&typeof payload==="object"&&!Array.isArray(payload)?Object.keys(payload as Record<string,unknown>):[];
+      if(fields.includes("last_transpose")&&fields.every(x=>["last_transpose","updated_at"].includes(x))){
+        const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value,transpose=(payload as any)?.last_transpose;
+        if(!id||!Number.isInteger(transpose)||transpose < -11||transpose > 11)return false;
+        const song=await env.DB.prepare("SELECT song_id FROM worship_song_arrangements WHERE id=?").bind(String(id)).first<{song_id:string}>();
+        if(!song)return false;
+        const active=await env.DB.prepare("SELECT 1 AS ok FROM worship_live_sessions WHERE song_id=? AND is_live=1 AND controller_user_id=? LIMIT 1").bind(song.song_id,row.user_id).first();
+        return !!active;
+      }
+      return manage;
+    }
     if(op==="delete"){const id=filters.find(x=>x.column==="id"&&x.op==="eq")?.value;if(!id)return false;const existing=await env.DB.prepare("SELECT is_original FROM worship_song_arrangements WHERE id=?").bind(String(id)).first<{is_original:number}>();return manage&&existing?.is_original!==1;}
   }
   if(table==="worship_songs"){
