@@ -439,7 +439,7 @@ const TABLES: Record<string,string[]> = {
   worship_playlists:["id","name","description","event_date","created_by","created_at"],
   worship_presentation_assets:["id","title","asset_type","category","storage_path","mime_type","size_bytes","created_by","created_at","file_hash"],
   worship_service_flow:["playlist_id","items","created_by","updated_at"],
-  worship_songs:["id","title","artist","original_key","lyrics_chords","notes","backdrop_json","created_by","created_at","updated_at","rights_status","rights_license","rights_source_url","rights_attribution","rights_territory","rights_notes","lyrics_rights_status","music_rights_status","arrangement_rights_status","rights_verified_at","rights_verified_by"],
+  worship_songs:["id","title","artist","original_key","last_transpose","lyrics_chords","notes","backdrop_json","created_by","created_at","updated_at","rights_status","rights_license","rights_source_url","rights_attribution","rights_territory","rights_notes","lyrics_rights_status","music_rights_status","arrangement_rights_status","rights_verified_at","rights_verified_by"],
   patch_1_1_backup_worship_playlists:["id","name","description","event_date","created_by","created_at"],
   patch_1_1_backup_worship_playlist_songs:["id","playlist_id","song_id","position"]
 };
@@ -497,7 +497,7 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
   if(table==="worship_songs"){
     if(op==="select")return true; // any active account may read; dataAction limits joiners to live-session songs
     if(op==="insert")return root||hasAny(perms,["hub_add_song","presenter_song_library","presenter_add_song"]);
-    if(op==="update"){const fields=payload&&typeof payload==="object"&&!Array.isArray(payload)?Object.keys(payload as Record<string,unknown>):[];if(fields.length===1&&fields[0]==="backdrop_json")return root||hasAny(perms,["presenter_background_layout","presenter_apply_backgrounds"]);return root||hasAny(perms,["hub_song_library","presenter_song_library","presenter_edit_song","presenter_edit_song_lyrics","presenter_edit_song_chords","presenter_edit_song_details","presenter_edit_song_sections","presenter_edit_song_rights"]);}
+    if(op==="update"){const fields=payload&&typeof payload==="object"&&!Array.isArray(payload)?Object.keys(payload as Record<string,unknown>):[];if(fields.length===1&&fields[0]==="backdrop_json")return root||hasAny(perms,["presenter_background_layout","presenter_apply_backgrounds"]);if(fields.length===1&&fields[0]==="last_transpose"){const songId=filters.find(x=>x.column==="id"&&x.op==="eq")?.value,transpose=(payload as any)?.last_transpose;if(!songId||!Number.isInteger(transpose)||transpose < -11||transpose > 11)return false;const active=await env.DB.prepare("SELECT 1 AS ok FROM worship_live_sessions WHERE song_id=? AND is_live=1 AND controller_user_id=? LIMIT 1").bind(String(songId),row.user_id).first();return !!active&&(perms.has("hub_live_session")||perms.has("presenter_presentation_controls")||perms.has("presenter_adjust_chord_key")||(transpose===0&&perms.has("presenter_reset_chord_key")));}return root||hasAny(perms,["hub_song_library","presenter_song_library","presenter_edit_song","presenter_edit_song_lyrics","presenter_edit_song_chords","presenter_edit_song_details","presenter_edit_song_sections","presenter_edit_song_rights"]);}
     if(op==="delete")return root||hasAny(perms,["hub_song_library","presenter_song_library"]);
   }
   if(table==="worship_playlists"){
