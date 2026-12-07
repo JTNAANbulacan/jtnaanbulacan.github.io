@@ -1292,7 +1292,7 @@ async function loadSongArrangements(songId,wantedId=null){
 function renderArrangementSelector(){
  const el=$('songArrangementSelect');if(!el)return;
  el.innerHTML=arrangements.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+(Number(a.is_original)===1?' · Protected':'')+'</option>').join('')||'<option value="">No arrangements</option>';
- el.disabled=!selected||arrangements.length===0||!ctl();el.value=activeArrangement?.id||'';
+ el.disabled=!selected||arrangements.length===0||(live?.is_live&&!ctl());el.value=activeArrangement?.id||'';
  const canManage=canAny('presenter_song_library','presenter_add_song','presenter_edit_song','presenter_edit_song_details','presenter_edit_song_lyrics','presenter_edit_song_chords','presenter_edit_song_sections');const b=$('manageSongArrangements');if(b)b.disabled=!selected||!canManage;const create=$('createSongArrangement');if(create)create.disabled=!selected||!canManage;
 }
 async function selectSongArrangement(id){
@@ -1303,32 +1303,33 @@ async function selectSongArrangement(id){
  if(ctl()&&live?.is_live){const next={...state(),arrangement_id:row.id,section_index:0,slide_index:0,blank:false,custom_slide:null};const ok=await saveState(next,{transpose:Number(row.last_transpose)||0});if(!ok)return}
  render();setStatus('Loaded '+row.name+' for '+selected.title+'.');
 }
-async function createSongArrangement(){
- if(!selected||!canAny('presenter_song_library','presenter_add_song','presenter_edit_song','presenter_edit_song_details','presenter_edit_song_lyrics','presenter_edit_song_chords','presenter_edit_song_sections'))return alert('Song Library editing permission is required.');
- const name=prompt('Name this new order (for example, Sunday Worship Version):');if(!name||!name.trim())return;
- if(arrangements.some(x=>x.name.trim().toLowerCase()===name.trim().toLowerCase()))return alert('An arrangement with that name already exists for this song.');
- const sourceName=prompt('Starting arrangement name:','Original Version');if(!sourceName)return;const source=arrangements.find(x=>x.name.toLowerCase()===sourceName.trim().toLowerCase());if(!source)return alert('That starting arrangement was not found.');
- const now=new Date().toISOString(),row={id:crypto.randomUUID(),song_id:selected.id,name:name.trim(),lyrics_chords:source.lyrics_chords||'',original_key:source.original_key||null,last_transpose:Number(source.last_transpose)||0,is_original:0,created_by:user.id,created_at:now,updated_at:now};
- const {data,error}=await db.from('worship_song_arrangements').insert(row).select('*').single();if(error)return alert('Could not create arrangement: '+error.message);
- arrangements.push(data);await selectSongArrangement(data.id);setStatus('Created '+data.name+' as an independent copy. The original remains unchanged.');
+function arrangementDialogBase(title,body){
+ const old=$('songArrangementDialog');if(old)old.remove();
+ const overlay=document.createElement('div');overlay.id='songArrangementDialog';overlay.style.cssText='position:fixed;inset:0;z-index:10000;background:#05030dcc;display:grid;place-items:center;padding:16px';
+ overlay.innerHTML='<section style="width:min(560px,100%);max-height:85vh;overflow:auto;background:#17132f;border:1px solid #514477;border-radius:16px;padding:18px;box-shadow:0 24px 80px #000a;color:#f5f3ff"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><h2 style="font-size:19px;margin:0">'+esc(title)+'</h2><button type="button" id="closeSongArrangementDialog">✕</button></div>'+body+'</section>';
+ document.body.append(overlay);$('closeSongArrangementDialog').onclick=()=>overlay.remove();overlay.addEventListener('click',e=>{if(e.target===overlay)overlay.remove()});return overlay;
 }
-async function manageSongArrangements(){
+function createSongArrangement(){
+ if(!selected||!canAny('presenter_song_library','presenter_add_song','presenter_edit_song','presenter_edit_song_details','presenter_edit_song_lyrics','presenter_edit_song_chords','presenter_edit_song_sections'))return alert('Song Library editing permission is required.');
+ const body='<p class="muted">Song: <strong>'+esc(selected.title)+'</strong></p><label style="display:block;margin:12px 0">New arrangement title<input id="newArrangementName" maxlength="80" placeholder="e.g. Sunday Worship Version" style="display:block;width:100%;margin-top:6px;padding:11px;border-radius:9px;background:#0e0a28;color:white;border:1px solid #514477"></label><label style="display:block;margin:12px 0">Starting arrangement<select id="newArrangementSource" style="display:block;width:100%;margin-top:6px;padding:11px;border-radius:9px;background:#0e0a28;color:white;border:1px solid #514477">'+arrangements.map(a=>'<option value="'+esc(a.id)+'" '+(Number(a.is_original)===1?'selected':'')+'>'+esc(a.name)+'</option>').join('')+'</select></label><p class="muted" style="font-size:12px;line-height:1.5">The new order starts as an independent copy. You can edit its parts, lyrics, chords and saved key without changing the source arrangement.</p><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px"><button type="button" id="cancelNewArrangement">Cancel</button><button type="button" id="confirmNewArrangement" style="background:#6d28d9;border-color:#8b5cf6">Create Arrangement</button></div>';
+ const overlay=arrangementDialogBase('Create New Order',body);$('cancelNewArrangement').onclick=()=>overlay.remove();$('confirmNewArrangement').onclick=async()=>{
+  const name=$('newArrangementName').value.trim(),source=arrangements.find(x=>x.id===$('newArrangementSource').value);
+  if(!name)return alert('Enter a name for this arrangement.');
+  if(!source)return alert('Choose a starting arrangement.');
+  if(arrangements.some(x=>x.name.trim().toLowerCase()===name.toLowerCase()))return alert('An arrangement with that name already exists for this song.');
+  const now=new Date().toISOString(),row={id:crypto.randomUUID(),song_id:selected.id,name,lyrics_chords:source.lyrics_chords||'',original_key:source.original_key||null,last_transpose:Number(source.last_transpose)||0,is_original:0,created_by:user.id,created_at:now,updated_at:now};
+  const {data,error}=await db.from('worship_song_arrangements').insert(row).select('*').single();if(error)return alert('Could not create arrangement: '+error.message);
+  arrangements.push(data);overlay.remove();await selectSongArrangement(data.id);setStatus('Created '+data.name+' as an independent copy. Original Version was not changed.');
+ };
+}
+function manageSongArrangements(){
  if(!canAny('presenter_song_library','presenter_add_song','presenter_edit_song','presenter_edit_song_details','presenter_edit_song_lyrics','presenter_edit_song_chords','presenter_edit_song_sections'))return alert('Song Library editing permission is required.');
  if(!selected)return;
- const rows=arrangements.map(a=>(Number(a.is_original)===1?'🔒 ':'')+a.name).join('\n');
- const action=prompt('Saved arrangements for '+selected.title+':\n'+rows+'\n\nType RENAME or DELETE to manage the selected non-original arrangement, or leave blank to close.');
- if(!action)return;
- if(Number(activeArrangement?.is_original)===1)return alert('Original Version is protected and cannot be renamed or deleted.');
- if(action.trim().toUpperCase()==='RENAME'){
-  const name=prompt('New arrangement name:',activeArrangement?.name||'');if(!name?.trim())return;
-  if(arrangements.some(x=>x.id!==activeArrangement.id&&x.name.toLowerCase()===name.trim().toLowerCase()))return alert('That name is already used.');
-  const {error}=await db.from('worship_song_arrangements').update({name:name.trim(),updated_at:new Date().toISOString()}).eq('id',activeArrangement.id);if(error)return alert('Could not rename arrangement: '+error.message);
-  activeArrangement.name=name.trim();arrangements=arrangements.map(x=>x.id===activeArrangement.id?{...x,name:activeArrangement.name}:x);renderArrangementSelector();setStatus('Arrangement renamed.');
- }else if(action.trim().toUpperCase()==='DELETE'){
-  if(!confirm('Delete '+activeArrangement.name+'? This only deletes this arrangement, not the song or other versions.'))return;
-  const {error}=await db.from('worship_song_arrangements').delete().eq('id',activeArrangement.id);if(error)return alert('Could not delete arrangement: '+error.message);
-  await loadSongArrangements(selected.id);await selectSongArrangement(activeArrangement.id);setStatus('Arrangement deleted.');
- }else alert('Use RENAME or DELETE.');
+ const rows=arrangements.map(a=>'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid #393064"><div style="min-width:0"><strong>'+esc(a.name)+'</strong><div style="font-size:11px;color:#b9b1d9">'+(Number(a.is_original)===1?'🔒 Original arrangement is protected':'Saved arrangement')+'</div></div><div style="display:flex;gap:6px;flex-wrap:wrap">'+(Number(a.is_original)===1?'<span style="font-size:11px;color:#e0a53b">Default</span>':'<button type="button" data-rename-arr="'+esc(a.id)+'">Rename</button><button type="button" data-delete-arr="'+esc(a.id)+'" style="background:#51202c;border-color:#a34b5d">Delete</button>')+'</div></div>').join('');
+ const overlay=arrangementDialogBase('Manage Song Arrangements','<p class="muted">Song: <strong>'+esc(selected.title)+'</strong></p><div>'+rows+'</div><div style="display:flex;justify-content:flex-end;margin-top:14px"><button type="button" id="createFromManage" style="background:#6d28d9;border-color:#8b5cf6">＋ Create New Order</button></div>');
+ $('createFromManage').onclick=()=>{overlay.remove();createSongArrangement()};
+ overlay.querySelectorAll('[data-rename-arr]').forEach(b=>b.onclick=async()=>{const row=arrangements.find(x=>x.id===b.dataset.renameArr);if(!row||Number(row.is_original)===1)return;const name=prompt('New arrangement name:',row.name);if(!name?.trim())return;if(arrangements.some(x=>x.id!==row.id&&x.name.toLowerCase()===name.trim().toLowerCase()))return alert('That name is already used.');const {error}=await db.from('worship_song_arrangements').update({name:name.trim(),updated_at:new Date().toISOString()}).eq('id',row.id);if(error)return alert('Could not rename arrangement: '+error.message);row.name=name.trim();renderArrangementSelector();overlay.remove();manageSongArrangements()});
+ overlay.querySelectorAll('[data-delete-arr]').forEach(b=>b.onclick=async()=>{const row=arrangements.find(x=>x.id===b.dataset.deleteArr);if(!row||Number(row.is_original)===1)return;if(!confirm('Delete '+row.name+'? This does not delete the song or other versions.'))return;const {error}=await db.from('worship_song_arrangements').delete().eq('id',row.id);if(error)return alert('Could not delete arrangement: '+error.message);arrangements=arrangements.filter(x=>x.id!==row.id);if(activeArrangement?.id===row.id){activeArrangement=null;await loadSongArrangements(selected.id);await selectSongArrangement(activeArrangement.id)}renderArrangementSelector();overlay.remove();manageSongArrangements()});
 }
 $('songArrangementSelect')?.addEventListener('change',e=>selectSongArrangement(e.target.value));
 $('createSongArrangement')?.addEventListener('click',createSongArrangement);
