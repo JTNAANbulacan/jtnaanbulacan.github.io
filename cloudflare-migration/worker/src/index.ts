@@ -463,7 +463,7 @@ function parseRow(table:string,row:Record<string,unknown>){
   const out={...row};
   for(const key of JSON_FIELDS[table]||[])if(typeof out[key]==="string")out[key]=parse(out[key] as string,[]);
   if(table==="worship_accounts"&&typeof out.sections==="string")out.sections=parse(out.sections,[]);
-  for(const key of ["enabled","is_live","bootstrap_used"])if(key in out)out[key]=out[key]===1||out[key]===true;
+  for(const key of ["enabled","is_live","bootstrap_used","is_original"])if(key in out)out[key]=out[key]===1||out[key]===true;
   return out;
 }
 const SERVICE_ORDER_PERMISSIONS=["presenter_service_order","presenter_add_service_date","presenter_edit_service_date","presenter_delete_service_date","presenter_add_service_songs","presenter_remove_service_songs","presenter_arrange_service_songs","presenter_song_presentation","hub_setlist"];
