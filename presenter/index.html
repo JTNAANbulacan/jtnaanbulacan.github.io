@@ -1293,7 +1293,7 @@ function renderArrangementSelector(){
  const el=$('songArrangementSelect');if(!el)return;
  el.innerHTML=arrangements.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+(Number(a.is_original)===1?' · Protected':'')+'</option>').join('')||'<option value="">No arrangements</option>';
  el.disabled=!selected||arrangements.length===0||!ctl();el.value=activeArrangement?.id||'';
- const canManage=canAny('presenter_song_library','presenter_edit_song','presenter_edit_song_details','presenter_edit_song_lyrics','presenter_edit_song_chords','presenter_edit_song_sections');const b=$('manageSongArrangements');if(b)b.disabled=!selected||!canManage;const create=$('createSongArrangement');if(create)create.disabled=!selected||!canManage;
+ const canManage=canAny('presenter_song_library','presenter_add_song','presenter_edit_song','presenter_edit_song_details','presenter_edit_song_lyrics','presenter_edit_song_chords','presenter_edit_song_sections');const b=$('manageSongArrangements');if(b)b.disabled=!selected||!canManage;const create=$('createSongArrangement');if(create)create.disabled=!selected||!canManage;
 }
 async function selectSongArrangement(id){
  const row=arrangements.find(x=>x.id===id);if(!row||!selected)return;
@@ -1304,7 +1304,7 @@ async function selectSongArrangement(id){
  render();setStatus('Loaded '+row.name+' for '+selected.title+'.');
 }
 async function createSongArrangement(){
- if(!selected||!canAny('presenter_song_library','presenter_edit_song','presenter_edit_song_details','presenter_edit_song_lyrics','presenter_edit_song_chords','presenter_edit_song_sections'))return alert('Song Library editing permission is required.');
+ if(!selected||!canAny('presenter_song_library','presenter_add_song','presenter_edit_song','presenter_edit_song_details','presenter_edit_song_lyrics','presenter_edit_song_chords','presenter_edit_song_sections'))return alert('Song Library editing permission is required.');
  const name=prompt('Name this new order (for example, Sunday Worship Version):');if(!name||!name.trim())return;
  if(arrangements.some(x=>x.name.trim().toLowerCase()===name.trim().toLowerCase()))return alert('An arrangement with that name already exists for this song.');
  const sourceName=prompt('Starting arrangement name:','Original Version');if(!sourceName)return;const source=arrangements.find(x=>x.name.toLowerCase()===sourceName.trim().toLowerCase());if(!source)return alert('That starting arrangement was not found.');
@@ -1313,7 +1313,7 @@ async function createSongArrangement(){
  arrangements.push(data);await selectSongArrangement(data.id);setStatus('Created '+data.name+' as an independent copy. The original remains unchanged.');
 }
 async function manageSongArrangements(){
- if(!canAny('presenter_song_library','presenter_edit_song','presenter_edit_song_details','presenter_edit_song_lyrics','presenter_edit_song_chords','presenter_edit_song_sections'))return alert('Song Library editing permission is required.');
+ if(!canAny('presenter_song_library','presenter_add_song','presenter_edit_song','presenter_edit_song_details','presenter_edit_song_lyrics','presenter_edit_song_chords','presenter_edit_song_sections'))return alert('Song Library editing permission is required.');
  if(!selected)return;
  const rows=arrangements.map(a=>(Number(a.is_original)===1?'🔒 ':'')+a.name).join('\n');
  const action=prompt('Saved arrangements for '+selected.title+':\n'+rows+'\n\nType RENAME or DELETE to manage the selected non-original arrangement, or leave blank to close.');
