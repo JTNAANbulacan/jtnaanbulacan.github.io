@@ -102,6 +102,12 @@ jobs:
           npx --yes wrangler@4.168.0 d1 execute jtnaan-worship-staging --remote --file ../migrations/0003_password_recovery_attempts.sql --config wrangler.staging.toml
           npx --yes wrangler@4.168.0 d1 execute jtnaan-worship-staging --remote --file ../migrations/0004_service_date_sharing.sql --config wrangler.staging.toml
           npx --yes wrangler@4.168.0 d1 execute jtnaan-worship-staging --remote --file ../migrations/0005_song_backdrops.sql --config wrangler.staging.toml
+          TRANSPOSE_COLUMN=$(npx --yes wrangler@4.168.0 d1 execute jtnaan-worship-staging --remote --command "SELECT COUNT(*) AS has_column FROM pragma_table_info('worship_songs') WHERE name='last_transpose'" --json --config wrangler.staging.toml | jq -r '[.. | objects | .has_column? // empty] | last // 0')
+          if [ "$TRANSPOSE_COLUMN" != "1" ]; then
+            npx --yes wrangler@4.168.0 d1 execute jtnaan-worship-staging --remote --file ../migrations/0006_song_last_transpose.sql --config wrangler.staging.toml
+          else
+            echo "Song key autosave column already exists in staging D1; skipping migration."
+          fi
       - name: Deploy updated staging Worker
         id: deploy
         working-directory: cloudflare-migration/worker
