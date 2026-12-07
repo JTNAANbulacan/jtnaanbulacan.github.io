@@ -1285,6 +1285,7 @@ async function loadSongArrangements(songId,wantedId=null){
   const ins=await db.from('worship_song_arrangements').insert(row).select('*').single();if(ins.error){setStatus('Could not initialize Original Version: '+ins.error.message);return null}arrangements=[ins.data];
  }
  activeArrangement=arrangements.find(x=>x.id===wantedId)||arrangements.find(x=>Number(x.is_original)===1)||arrangements[0]||null;
+ if(activeArrangement&&!live?.is_live){localPresentationDraft={...localPresentationDraft,arrangement_id:activeArrangement.id,arrangement_updated_at:activeArrangement.updated_at};try{localStorage.setItem(LOCAL_PRESENTATION_DRAFT_KEY,JSON.stringify(localPresentationDraft))}catch(_){}}
  const base=songs.find(x=>x.id===songId);
  if(base&&activeArrangement)selected={...base,lyrics_chords:activeArrangement.lyrics_chords,original_key:activeArrangement.original_key,last_transpose:activeArrangement.last_transpose,arrangement_id:activeArrangement.id};
  renderArrangementSelector();return activeArrangement;
