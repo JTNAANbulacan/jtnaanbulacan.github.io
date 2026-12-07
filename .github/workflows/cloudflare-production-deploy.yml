@@ -108,6 +108,16 @@ jobs:
           else
             echo "Song key autosave column already exists in production D1; skipping migration."
           fi
+      - name: Apply song arrangement versions migration to production D1
+        working-directory: cloudflare-migration/worker
+        run: |
+          set -euo pipefail
+          TABLE_EXISTS=$(npx --yes wrangler@4.168.0 d1 execute jtnaan-worship-production --remote --command "SELECT COUNT(*) AS present FROM sqlite_master WHERE type='table' AND name='worship_song_arrangements'" --json --config wrangler.production.toml | jq -r '[.. | objects | .present? // empty] | last // 0')
+          if [ "$TABLE_EXISTS" != "1" ]; then
+            npx --yes wrangler@4.168.0 d1 execute jtnaan-worship-production --remote --file ../migrations/0007_song_arrangement_versions.sql --config wrangler.production.toml
+          else
+            echo "Song arrangement table already exists in production D1; skipping migration."
+          fi
       - name: Deploy production Worker and static app
         working-directory: cloudflare-migration/worker
         run: npx --yes wrangler@4.168.0 deploy --config wrangler.production.toml
