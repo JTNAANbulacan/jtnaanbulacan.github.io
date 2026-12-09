@@ -938,10 +938,10 @@ async function setSongTranspose(delta){
  if(!arrangementId)return alert('Select a saved arrangement before changing its key.');current.last_transpose=next;activeArrangement={...activeArrangement,last_transpose:next};arrangements=arrangements.map(a=>a.id===arrangementId?activeArrangement:a);
  live={...live,transpose:next,updated_by:user.id,updated_at};draw();
  const [songResult,sessionResult]=await Promise.all([
-  db.from('worship_song_arrangements').update({last_transpose:next,updated_at}).eq('id',arrangementId).eq('song_id',songId),
-  db.from('worship_live_sessions').update({transpose:next,updated_at,updated_by:user.id}).eq('id',live.id).eq('controller_user_id',user.id).eq('is_live',true)
+  db.from('worship_song_arrangements').update({last_transpose:next,updated_at}).eq('id',arrangementId).eq('song_id',songId).select('id,last_transpose').maybeSingle(),
+  db.from('worship_live_sessions').update({transpose:next,updated_at,updated_by:user.id}).eq('id',live.id).eq('controller_user_id',user.id).eq('is_live',true).select('id,transpose').maybeSingle()
  ]);
- if(songResult.error||sessionResult.error){
+ if(songResult.error||sessionResult.error||Number(songResult.data?.last_transpose)!==next||Number(sessionResult.data?.transpose)!==next){
   current.last_transpose=previous;activeArrangement={...activeArrangement,last_transpose:previous};arrangements=arrangements.map(a=>a.id===arrangementId?activeArrangement:a);
   live={...previousLive};draw();
   if(!sessionResult.error&&songResult.error)void db.from('worship_live_sessions').update({transpose:previous,updated_at:new Date().toISOString(),updated_by:user.id}).eq('id',previousLive.id).eq('controller_user_id',user.id).eq('is_live',true);
