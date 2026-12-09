@@ -842,6 +842,9 @@ function listsDraw(){
   });
  }
 }
+const SONG_ARRANGEMENT_PREF_KEY='wx_song_arrangement_preferences_v1';
+function getPreferredSongArrangement(songId){try{const saved=JSON.parse(localStorage.getItem(SONG_ARRANGEMENT_PREF_KEY)||'{}');return saved&&typeof saved==='object'?saved[songId]||null:null}catch(_){return null}}
+function setPreferredSongArrangement(songId,arrangementId){if(!songId||!arrangementId)return;try{const saved=JSON.parse(localStorage.getItem(SONG_ARRANGEMENT_PREF_KEY)||'{}');saved[songId]=arrangementId;localStorage.setItem(SONG_ARRANGEMENT_PREF_KEY,JSON.stringify(saved))}catch(_){}}
 async function wxLoadArrangements(songId,wantedId=null){
  if(!songId){arrangements=[];activeArrangement=null;wxRenderArrangementSelector();return null}
  const {data,error}=await db.from('worship_song_arrangements').select('*').eq('song_id',songId).order('is_original',{ascending:false}).order('name');
@@ -852,7 +855,7 @@ async function wxLoadArrangements(songId,wantedId=null){
   const now=new Date().toISOString(),row={id:crypto.randomUUID(),song_id:songId,name:'Original Version',lyrics_chords:base.lyrics_chords||'',original_key:base.original_key||null,last_transpose:Number(base.last_transpose)||0,is_original:1,created_by:user.id,created_at:now,updated_at:now};
   const ins=await db.from('worship_song_arrangements').insert(row).select('*').single();if(ins.error){$('status').textContent='Could not initialize Original Version: '+ins.error.message;return null}arrangements=[ins.data];
  }
- activeArrangement=arrangements.find(x=>x.id===wantedId)||arrangements.find(x=>Number(x.is_original)===1)||arrangements[0]||null;
+ const preferredId=wantedId||getPreferredSongArrangement(songId);activeArrangement=arrangements.find(x=>x.id===preferredId)||arrangements.find(x=>Number(x.is_original)===1)||arrangements[0]||null;if(activeArrangement)setPreferredSongArrangement(songId,activeArrangement.id);
  const base=songs.find(x=>x.id===songId);if(base&&activeArrangement)current={...base,lyrics_chords:activeArrangement.lyrics_chords,original_key:activeArrangement.original_key,last_transpose:activeArrangement.last_transpose,arrangement_id:activeArrangement.id};
  wxRenderArrangementSelector();return activeArrangement;
 }
@@ -860,7 +863,7 @@ function wxRenderArrangementSelector(){const el=$('songArrangementSelect');if(!e
 async function wxSelectArrangement(id){
  if(live?.is_live&&!ctl())return;
  const row=arrangements.find(x=>x.id===id);if(!row||!current)return;
- const base=songs.find(x=>x.id===current.id);activeArrangement=row;current={...base,lyrics_chords:row.lyrics_chords,original_key:row.original_key,last_transpose:Number(row.last_transpose)||0,arrangement_id:row.id};
+ const base=songs.find(x=>x.id===current.id);activeArrangement=row;setPreferredSongArrangement(current.id,row.id);current={...base,lyrics_chords:row.lyrics_chords,original_key:row.original_key,last_transpose:Number(row.last_transpose)||0,arrangement_id:row.id};
  if(ctl()&&live?.is_live){const ps={...(live.presentation_state||{}),arrangement_id:row.id,arrangement_updated_at:row.updated_at,section_index:0,slide_index:0};const {error}=await db.from('worship_live_sessions').update({transpose:Number(row.last_transpose)||0,presentation_state:ps,updated_by:user.id,updated_at:new Date().toISOString()}).eq('id',live.id).eq('controller_user_id',user.id);if(error){$('status').textContent='Could not load arrangement: '+error.message;return}live={...live,transpose:Number(row.last_transpose)||0,presentation_state:ps};window.JTNAANRTC?.send(live.id,{k:'state',row:live});void wxSend({k:'state',row:live})}
  wxRenderArrangementSelector();draw();$('status').textContent='Loaded '+row.name+'.';
 }
