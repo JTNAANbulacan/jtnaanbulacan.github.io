@@ -946,7 +946,7 @@ async function setSongTranspose(delta){
   live={...previousLive};draw();
   if(!sessionResult.error&&songResult.error)void db.from('worship_live_sessions').update({transpose:previous,updated_at:new Date().toISOString(),updated_by:user.id}).eq('id',previousLive.id).eq('controller_user_id',user.id).eq('is_live',true);
   if(!songResult.error&&sessionResult.error)void db.from('worship_song_arrangements').update({last_transpose:previous,updated_at:new Date().toISOString()}).eq('id',arrangementId).eq('song_id',songId);
-  alert('Could not save this song key: '+(songResult.error?.message||sessionResult.error?.message));return;
+  alert('Could not save this song key: '+(songResult.error?.message||sessionResult.error?.message||'The database did not confirm that the saved key was updated.'));return;
  }
  window.JTNAANRTC?.send(live.id,{k:'state',row:live});void wxSend({k:'state',row:live});
  $('status').textContent='Song key saved. Connected displays updated.';
