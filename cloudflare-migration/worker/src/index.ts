@@ -597,7 +597,7 @@ async function authorizeData(env:Env,auth:{row:AuthRow;appMeta:Record<string,unk
   }
   if(table==="worship_service_flow"){
     if(op==="select")return root||hasAny(perms,["presenter_song_presentation","presenter_service_flow","presenter_add_service_flow","presenter_edit_service_flow","presenter_delete_service_flow","presenter_upload_service_media","presenter_remove_service_media","presenter_upload_service_documents","presenter_manage_service_pages","presenter_present_service_flow"]);
-    if(op==="insert")return root||hasAny(perms,["presenter_service_flow","presenter_add_service_flow"]);
+    if(op==="insert")return root||hasAny(perms,["presenter_service_flow","presenter_add_service_flow","presenter_add_custom_service_flow"]);
     if(op==="update")return root||hasAny(perms,["presenter_service_flow","presenter_add_service_flow","presenter_edit_service_flow","presenter_upload_service_media","presenter_remove_service_media","presenter_upload_service_documents","presenter_manage_service_pages"]);
     if(op==="delete")return root||hasAny(perms,["presenter_service_flow","presenter_delete_service_flow"]);
   }
@@ -761,7 +761,8 @@ async function dataAction(req:Request,env:Env){
   try{auth=await authenticate(req,env)}catch{}
   const payload=body.payload;
   const filters=Array.isArray(body.filters)?body.filters:[];
-  if(!await authorizeData(env,auth,table,op,payload,filters))return reply({error:"You do not have permission to access or change this data."},403);
+  const authorizationOperation=op==="upsert"?"insert":op;
+  if(!await authorizeData(env,auth,table,authorizationOperation,payload,filters))return reply({error:"You do not have permission to access or change this data."},403);
   try{
     const filterSql:string[]=[];const values:unknown[]=[];
     for(const f of filters){
