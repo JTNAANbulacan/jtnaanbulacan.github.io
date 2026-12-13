@@ -1320,7 +1320,7 @@ function wxRenderServiceMedia(root,st){
  // Trust the actual uploaded file extension for images, even if an old/stale
  // media_type value says "video". Images are rendered as a single static image.
  const isImageFile=/\.(?:jpe?g|png|webp|gif|avif|bmp|svg)$/.test(mediaPath);
- const isGif=/\\.gif$/.test(mediaPath);\n const isVideo=d.media_type==='video'&&!isImageFile;
+ const isGif=/\.gif$/.test(mediaPath);
  const key=String(d.url||'')+'|'+(isVideo?'video':'image');
  let media=root.querySelector('[data-wx-service-media]');
  if(media&&root.dataset.wxServiceMediaKey===key){
