@@ -1321,6 +1321,7 @@ function wxRenderServiceMedia(root,st){
  // media_type value says "video". Images are rendered as a single static image.
  const isImageFile=/\.(?:jpe?g|png|webp|gif|avif|bmp|svg)$/.test(mediaPath);
  const isGif=/\.gif$/.test(mediaPath);
+ const isVideo=d.media_type==='video'&&!isImageFile;
  const key=String(d.url||'')+'|'+(isVideo?'video':'image');
  let media=root.querySelector('[data-wx-service-media]');
  if(media&&root.dataset.wxServiceMediaKey===key){
