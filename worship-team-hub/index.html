@@ -1316,7 +1316,12 @@ function wxRenderServiceDocument(root,st){
  root.style.visibility='visible';
 }
 function wxRenderServiceMedia(root,st){
- const d=st.custom_slide,key=String(d.url||'')+'|'+String(d.media_type||'image');
+ const d=st.custom_slide,mediaPath=String(d.url||'').split(/[?#]/)[0].toLowerCase();
+ // Trust the actual uploaded file extension for images, even if an old/stale
+ // media_type value says "video". Images are rendered as a single static image.
+ const isImageFile=/\\.(?:jpe?g|png|webp|gif|avif|bmp|svg)$/.test(mediaPath);
+ const isVideo=d.media_type==='video'&&!isImageFile;
+ const key=String(d.url||'')+'|'+(isVideo?'video':'image');
  let media=root.querySelector('[data-wx-service-media]');
  if(media&&root.dataset.wxServiceMediaKey===key){
   // Keep the same media node and playback position during routine live-state refreshes.
@@ -1327,7 +1332,7 @@ function wxRenderServiceMedia(root,st){
   root.style.visibility='visible';return;
  }
  root.innerHTML='';
- media=d.media_type==='video'?document.createElement('video'):document.createElement('img');
+ media=isVideo?document.createElement('video'):document.createElement('img');
  media.dataset.wxServiceMedia='1';
  media.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;opacity:0;transition:opacity .2s ease;will-change:opacity';
  if(media.tagName==='VIDEO'){
