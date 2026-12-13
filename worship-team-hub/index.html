@@ -1319,7 +1319,7 @@ function wxRenderServiceMedia(root,st){
  const d=st.custom_slide,mediaPath=String(d.url||'').split(/[?#]/)[0].toLowerCase();
  // Trust the actual uploaded file extension for images, even if an old/stale
  // media_type value says "video". Images are rendered as a single static image.
- const isImageFile=/\\.(?:jpe?g|png|webp|gif|avif|bmp|svg)$/.test(mediaPath);
+ const isImageFile=/\.(?:jpe?g|png|webp|gif|avif|bmp|svg)$/.test(mediaPath);
  const isVideo=d.media_type==='video'&&!isImageFile;
  const key=String(d.url||'')+'|'+(isVideo?'video':'image');
  let media=root.querySelector('[data-wx-service-media]');
