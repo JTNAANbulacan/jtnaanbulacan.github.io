@@ -1416,8 +1416,12 @@ function wxMonitorRender(){
   const st=wxPresentationState();
   wxApplyAudienceTextSizes($('lyrics'),st);
   if(st.custom_slide?.type==='countdown')wxStartCountdownTicker();
-  wxApplyBackdrop();
-  const root=$('lyrics'),logo=$('presMonitorLogo'),logoSrc=localStorage.getItem('wx_logo')||'';if(!st.blank&&st.custom_slide?.type==='service_media'){if(logo)logo.innerHTML='';wxRenderServiceMedia(root,st);return}wxApplyLyricEffect(root,st);
+  const root=$('lyrics'),logo=$('presMonitorLogo'),logoSrc=localStorage.getItem('wx_logo')||'';
+  if(!st.blank&&st.custom_slide?.type==='service_media'){
+   // Uploaded Service Flow media replaces the backdrop. Do not rebuild the backdrop layer on every live refresh.
+   wxPauseBackdropForServiceMedia();if(logo)logo.innerHTML='';wxRenderServiceMedia(root,st);return;
+  }
+  wxApplyBackdrop();wxApplyLyricEffect(root,st);
   if(!st.blank&&st.custom_slide?.type==='service_document'){wxRenderServiceDocument(root,st);return}
   if(root.dataset.wxServiceDocumentKey)root.dataset.wxServiceDocumentKey='';
   if(logo)logo.innerHTML=st.show_logo&&logoSrc?'<img src="'+logoSrc+'" alt="">':'';
