@@ -1359,8 +1359,8 @@ function wxTeamMonitorRender(root,st){
  if(!sec){root.innerHTML='<div class="wx-team-empty">Waiting for the Presenter…</div>';return true}
  const mini=(item,number)=>{const part=item?.[0],sectionIndex=item?.[1];if(!part)return '';const lines=(part.L||[]).filter(x=>String(x||'').trim()).slice(0,3);return '<section class="wx-team-mini"><div class="wx-team-mini-label">'+esc(part.n||('SECTION '+(sectionIndex+1)))+'</div>'+lines.map(line=>'<div class="wx-team-mini-line">'+wxLine(line,(live?.transpose||0)+W.off)+'</div>').join('')+'</section>'};
  const previous=sections.map((x,i)=>[x,i]).filter(x=>x[1]<idx).slice(-2),next=sections.map((x,i)=>[x,i]).filter(x=>x[1]>idx).slice(0,2);
- const lines=(sec.L||[]).filter(x=>wxPlainLyrics(x)),start=Math.max(0,Number(st.slide_index)||0)*2,shown=lines.slice(start,start+2);
- const current=shown.length?shown.map(line=>'<div class="wx-team-current-line">'+wxLine(line,(live?.transpose||0)+W.off)+'</div>').join(''):'<div class="wx-team-empty">Waiting for current lyrics…</div>';
+ const lines=(sec.L||[]).filter(x=>String(x||'').trim()),start=Math.max(0,Number(st.slide_index)||0)*2,shown=lines.slice(start,start+2);
+ const current=shown.length?shown.map(line=>'<div class="wx-team-current-line">'+wxLine(line,(live?.transpose||0)+W.off)+'</div>').join('') :'<div class="wx-team-empty">No lyrics or chords in this section.</div>';
  root.innerHTML='<div class="wx-team-layout"><div class="wx-team-zone wx-team-previous"><div class="wx-team-heading">PREVIOUS</div><div class="wx-team-mini-list">'+(previous.length?previous.map((x,i)=>mini(x,i)).join(''):'<div class="wx-team-muted">Beginning of song</div>')+'</div></div><div class="wx-team-zone wx-team-current"><div class="wx-team-current-head"><span>NOW PRESENTING</span><strong>'+esc(sec.n||('SECTION '+(idx+1)))+'</strong></div><div class="wx-team-current-lyrics">'+current+'</div></div><div class="wx-team-zone wx-team-next"><div class="wx-team-heading">UP NEXT</div><div class="wx-team-mini-list">'+(next.length?next.map((x,i)=>mini(x,i)).join(''):'<div class="wx-team-muted">End of song</div>')+'</div></div></div>';
  root.style.visibility='visible';return true
 }
