@@ -1275,12 +1275,14 @@ function wxApplyBackdrop(){
      video element on every monitor render restarts playback and looks like a blink. */
   if(layer.dataset.videoUrl!==videoUrl||layer.querySelectorAll('video').length!==2){
    layer.innerHTML='';layer.style.backgroundImage='none';layer.dataset.videoUrl=videoUrl;
-   const makePlayer=()=>{const v=document.createElement('video');v.src=videoUrl;v.autoplay=false;v.loop=true;v.muted=true;v.defaultMuted=true;v.playsInline=true;v.preload='auto';v.setAttribute('muted','');v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');v.setAttribute('aria-hidden','true');v.disablePictureInPicture=true;v.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .7s linear';return v};
+   const makePlayer=()=>{const v=document.createElement('video');v.src=videoUrl;v.autoplay=false;v.loop=false;v.muted=true;v.defaultMuted=true;v.playsInline=true;v.preload='auto';v.setAttribute('muted','');v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');v.setAttribute('aria-hidden','true');v.disablePictureInPicture=true;v.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.2s linear';return v};
    const first=makePlayer(),second=makePlayer();first.dataset.role='front';second.dataset.role='back';first.style.opacity='1';layer.append(first,second);
-   layer._wxLoop={front:first,back:second,transitioning:false};
-   const startBack=()=>{const loop=layer._wxLoop;if(!loop||loop.transitioning)return;const old=loop.front,next=loop.back;if(next.readyState<2)return;loop.transitioning=true;try{next.currentTime=0}catch(e){}next.play().then(()=>{next.style.opacity='1';old.style.opacity='0';window.setTimeout(()=>{try{old.pause();old.currentTime=0}catch(e){}loop.front=next;loop.back=old;loop.transitioning=false},750)}).catch(()=>{loop.transitioning=false})};
-   first.addEventListener('timeupdate',()=>{const loop=layer._wxLoop;if(loop&&loop.front===first&&!loop.transitioning&&Number.isFinite(first.duration)&&first.duration-first.currentTime<=2.5)startBack()});
-   second.addEventListener('timeupdate',()=>{const loop=layer._wxLoop;if(loop&&loop.front===second&&!loop.transitioning&&Number.isFinite(second.duration)&&second.duration-second.currentTime<=2.5)startBack()});
+   layer._wxLoop={front:first,back:second,transitioning:false,ready:false};
+   const warm=()=>{const loop=layer._wxLoop;if(!loop)return;loop.ready=second.readyState>=2;};
+   second.addEventListener('loadeddata',warm);second.addEventListener('canplay',warm);second.load();
+   const startBack=()=>{const loop=layer._wxLoop;if(!loop||loop.transitioning)return;const old=loop.front,next=loop.back;if(next.readyState<2){next.load();return}loop.transitioning=true;try{next.currentTime=0}catch(e){}next.play().then(()=>{next.style.opacity='1';old.style.opacity='0';window.setTimeout(()=>{try{old.pause();old.currentTime=0}catch(e){}loop.front=next;loop.back=old;loop.transitioning=false},1250)}).catch(()=>{loop.transitioning=false})};
+   const checkLoop=video=>{const loop=layer._wxLoop;if(loop&&loop.front===video&&!loop.transitioning&&Number.isFinite(video.duration)&&video.duration-video.currentTime<=4)startBack()};
+   first.addEventListener('timeupdate',()=>checkLoop(first));second.addEventListener('timeupdate',()=>checkLoop(second));
    const retry=()=>{const loop=layer._wxLoop;if(loop&&!document.hidden){const v=loop.front;if(v.paused)v.play().catch(()=>{})}};first.addEventListener('canplay',retry,{once:true});second.addEventListener('canplay',()=>{if(!document.hidden&&layer._wxLoop?.front?.paused)layer._wxLoop.front.play().catch(()=>{})},{once:true});document.addEventListener('visibilitychange',retry);
    first.play().catch(()=>{});
   }
@@ -1314,7 +1316,12 @@ function wxRenderServiceDocument(root,st){
  root.style.visibility='visible';
 }
 function wxRenderServiceMedia(root,st){
- const d=st.custom_slide,key=String(d.url||'')+'|'+String(d.media_type||'image');
+ const d=st.custom_slide,mediaPath=String(d.url||'').split(/[?#]/)[0].toLowerCase();
+ // Trust the actual uploaded file extension for images, even if an old/stale
+ // media_type value says "video". Images are rendered as a single static image.
+ const isImageFile=/\.(?:jpe?g|png|webp|gif|avif|bmp|svg)$/.test(mediaPath);
+ const isVideo=d.media_type==='video'&&!isImageFile;
+ const key=String(d.url||'')+'|'+(isVideo?'video':'image');
  let media=root.querySelector('[data-wx-service-media]');
  if(media&&root.dataset.wxServiceMediaKey===key){
   // Keep the same media node and playback position during routine live-state refreshes.
@@ -1325,7 +1332,7 @@ function wxRenderServiceMedia(root,st){
   root.style.visibility='visible';return;
  }
  root.innerHTML='';
- media=d.media_type==='video'?document.createElement('video'):document.createElement('img');
+ media=isVideo?document.createElement('video'):document.createElement('img');
  media.dataset.wxServiceMedia='1';
  media.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;opacity:0;transition:opacity .2s ease;will-change:opacity';
  if(media.tagName==='VIDEO'){
