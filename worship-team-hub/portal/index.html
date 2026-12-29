@@ -55,6 +55,10 @@ button.ux-confirmed{animation:ux-confirm-pulse 420ms ease}
 button:disabled{cursor:wait}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.view,.workspace-screen,.workspace-frame,button,.mode-card,.info-card,.content-card,.account-item{transition:none!important;animation:none!important}}
 .no-motion .view,.no-motion .workspace-screen,.no-motion .workspace-frame{transition:none!important}
+
+/* In-place disclosure for dashboard cards without adding another screen. */
+.info-card p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.info-card.ux-expanded p{-webkit-line-clamp:unset;display:block;overflow:visible}
 </style>
 </head>
 <body>
@@ -328,10 +332,11 @@ function bindSharedUx(){
   document.querySelectorAll('.info-card,.content-card,.account-item').forEach(card=>{
     if(card.querySelector('.ux-expand-toggle'))return;
     const detail=card.querySelector('[data-ux-detail]');
-    if(!detail)return;
-    detail.style.display='none';
+    const paragraph=card.querySelector(':scope > p');
+    if(!detail&&!(card.classList.contains('info-card')&&paragraph&&paragraph.textContent.trim().length>115))return;
+    if(detail)detail.style.display='none';
     const control=document.createElement('button');control.type='button';control.className='ux-expand-toggle';control.textContent='Show details';control.setAttribute('aria-expanded','false');
-    control.addEventListener('click',()=>{const open=card.classList.toggle('ux-expanded');detail.style.display=open?'block':'none';control.textContent=open?'Show less':'Show details';control.setAttribute('aria-expanded',String(open))});card.appendChild(control);
+    control.addEventListener('click',()=>{const open=card.classList.toggle('ux-expanded');if(detail)detail.style.display=open?'block':'none';control.textContent=open?'Show less':'Show details';control.setAttribute('aria-expanded',String(open))});card.appendChild(control);
   });
 }
 bindSharedUx();
