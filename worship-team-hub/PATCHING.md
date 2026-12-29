@@ -1,7 +1,7 @@
 # Unified Worship Team Hub patching and release-history rules
 
 ## Current patch
-- Current displayed patch: **3.1**
+- Current displayed patch: **3.2**
 - Baseline: Patch 1.1.
 - Patch 3.1 records the 20 major feature groups consolidated in the portal's Super Admin-only Patch History.
 
@@ -21,3 +21,10 @@
 
 ## Patch 3.1 record
 Patch 3.1 consolidates the 20 major feature groups listed in the portal's Patch History, counted since Patch 1.1. This is the project's agreed feature-count patch convention, not a claim that 20 separate release deployments occurred.
+
+
+## Patch 3.2 record
+- **Unified UI/UX Experience Upgrade** for the portal shell.
+- Added immediate interaction feedback, in-place card expansion, crossfade/masked view transitions, edge-aware scrolling, stronger focus hierarchy, prioritized workspace navigation, larger touch targets, reduced navigation friction, and responsive action feedback.
+- Respects reduced-motion and the app's no-motion preference.
+- Scope: unified portal shell and transitions into the existing Worship Hub and Presenter workspaces. Embedded workspace internals and their Cloudflare services were not changed in this patch.
